@@ -25,37 +25,15 @@ export async function validateDocument(manager: XMLDocumentManager, signal: Abor
   const parser = manager.parser;
   const nameResolver = manager.nameResolver;
 
-  
-  if (parser && nameResolver) {
-    if (grammar && docUri) {
-      // If the grammar is set, the other values are too.
-      return validateWithSchema(docUri.toString(), xmlSource, grammar, nameResolver, parser, signal)
-    } else {
-      try {
-        parser.write(xmlSource).close();
-        return {
-          errorType: "",
-          errorCount: 0,
-          diagnostics: []
-        }
-      } catch(err: unknown) {
-        const e = err as Error
-        const range = new Range(parser.line-1, 0, parser.line-1, parser.column);
-        const diagnostics = [new Diagnostic(range, e.message)];
-        return {
-          errorType: ERR_WELLFORM,
-          errorCount: 1,
-          diagnostics
-        }
-      }
-    }
+  if (parser && nameResolver && docUri) {
+    return validateWithSchema(docUri.toString(), xmlSource, grammar, nameResolver, parser, signal);
   }
 }
 
 function validateWithSchema(
   docUri: string, 
   xmlSource: string, 
-  tree: Grammar, 
+  tree: Grammar | void,
   nameResolver: DefaultNameResolver, 
   parser: SaxesParser, 
   signal: AbortSignal
@@ -75,14 +53,14 @@ function validateWithSchema(
   let error = NO_ERR;
   let errorCount = 0;
   const diagnostics: Diagnostic[] = [];
-  const walker = tree.newWalker(nameResolver);
+  const walker = tree?.newWalker(nameResolver);
   const includeLocationStack: XIncludeLocation[] = [];
   const nestedIncludeStack: string[] = [];
   // This variable tracks the total number of lines added by includes,
   // minus the lines taken up by the <xi:include> tags themselves.
   let lineAdjustment = 0;
 
-  function reportError(_lineNumber: number, _errorColumn: number, _startColumn: number, msg: string) {
+  function reportError(_lineNumber: number, _errorColumn: number, _startColumn: number, msg: string, precise = false) {
     const currentInclude = includeLocationStack.length > 0 ? includeLocationStack[includeLocationStack.length - 1] : null;
     let lineNumber = _lineNumber;
     let message = msg;
@@ -92,7 +70,7 @@ function validateWithSchema(
     if (currentInclude) {
       // Error is inside an included file. Point to the include tag in the parent document.
       lineNumber = currentInclude.line - 1; // Saxes line is 1-based.
-      let startColumn = 0;
+      startColumn = 0;
 
       // Update error message
       let xiURI = currentInclude.uri;
@@ -119,7 +97,7 @@ function validateWithSchema(
       // Error is in the main file. Adjust line number based on previous includes.
       lineNumber -= lineAdjustment;
       const document = workspace.textDocuments.find(doc => doc.uri.toString() === docUri.toString());
-      if (document) {
+      if (document && !precise) {
         const lineText = document.lineAt(lineNumber).text;
         let errorCol0 = errorColumn - 1; // Convert to 0-based
         errorCol0 = Math.min(errorCol0, lineText.length - 1); // Ensure within bounds
@@ -138,7 +116,7 @@ function validateWithSchema(
   }
 
   function fireEvent(name: string, args: string[], tagInfo?: TagInfo): void {
-    const ret = walker.fireEvent(name, args);
+    const ret = walker?.fireEvent(name, args);
     if (ret instanceof Array) {
       error = ERR_VALID;
       errorCount += ret.length;
@@ -269,6 +247,7 @@ function validateWithSchema(
     const entityRe = /^<!ENTITY\s+([^\s]+)\s+([""])(.*?)\2\s*>\s*/;
   
     parser.on("doctype", (doctype: string) => {
+      if (!tree) return;
       // This is an extremely primitive way to handle ENTITY declarations in a
       // DOCTYPE. It is unlikely to support any kind of complicated construct.
       let cleaned = doctype
@@ -296,6 +275,7 @@ function validateWithSchema(
     });
   
     parser.on("end", () => {
+      if (!walker) return;
       const result = walker.end();
       if (result !== false) {
         error = ERR_WELLFORM;
@@ -313,13 +293,16 @@ function validateWithSchema(
     if (signal.aborted) return;
   
     errorCount++;
-    const e = err as Error
+    const e = err as Error & { entityStart?: { line: number; column: number } };
     let { message } = e;
     error = ERR_WELLFORM;
-    let lineNumber = parser.line - 1; // Convert to 0-based line
-    let errorColumn = parser.column;
-    let startColumn = 0;
-    ({lineNumber, errorColumn, startColumn, message} = reportError(lineNumber, errorColumn, startColumn, message));
+    let lineNumber = e.entityStart?.line ?? parser.line - 1;
+    let startColumn = e.entityStart?.column ?? 0;
+    let errorColumn = e.entityStart ? startColumn + 1 : parser.column;
+    if (e.entityStart) {
+      message = message.replace(/^\d+:\d+:/, `${lineNumber + 1}:${startColumn + 1}:`);
+    }
+    ({lineNumber, errorColumn, startColumn, message} = reportError(lineNumber, errorColumn, startColumn, message, !!e.entityStart));
     let range = new Range(lineNumber, startColumn, lineNumber, errorColumn);
     diagnostics.push(new Diagnostic(range, message));
   } 

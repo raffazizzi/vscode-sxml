@@ -149,7 +149,8 @@
 		"compile-tests": "tsc -p tsconfig.test.json",
 		"watch-tests": "tsc -p tsconfig.test.json -w",
 		"pretest": "npm run compile-tests",
-		"test": "vscode-test"
+		"test": "vscode-test",
+		"postinstall": "patch-package --error-on-fail"
 	},
 	"devDependencies": {
 		"@types/mocha": "^10.0.10",
@@ -164,8 +165,9 @@
 	},
 	"dependencies": {
 		"node-xsl-schematron": "^1.1.0",
+		"patch-package": "8.0.1",
 		"salve-annos": "^1.2.5",
-		"saxes": "^6.0.0",
+		"saxes": "6.0.0",
 		"tei-xml-fmt": "^1.1.0"
 	},
 	"overrides": {
