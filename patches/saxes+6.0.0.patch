@@ -1,0 +1,122 @@
+diff --git a/node_modules/saxes/saxes.js b/node_modules/saxes/saxes.js
+index 67ffc7c..5448085 100644
+--- a/node_modules/saxes/saxes.js
++++ b/node_modules/saxes/saxes.js
+@@ -296,6 +296,7 @@ class SaxesParser {
+         this.name = "";
+         this.piTarget = "";
+         this.entity = "";
++        this.entityStart = undefined;
+         this.q = null;
+         this.tags = [];
+         this.tag = null;
+@@ -949,6 +950,15 @@ class SaxesParser {
+             this.handleTextOutsideRoot();
+         }
+     }
++    failEntity(message) {
++        const err = this.makeError(message);
++        err.entityStart = this.entityStart;
++        if (this.errorHandler === undefined) {
++            throw err;
++        }
++        this.errorHandler(err);
++        return this;
++    }
+     sEntity() {
+         // This is essentially a specialized version of captureToChar(SEMICOLON...)
+         let { i: start } = this;
+@@ -958,7 +968,17 @@ class SaxesParser {
+         // eslint-disable-next-line no-constant-condition
+         while (true) {
+             switch (this.getCode()) {
++                case NL:
++                case SPACE:
++                case TAB:
++                case LESS:
++                case AMP:
++                case DQUOTE:
++                case SQUOTE:
++                    this.failEntity("disallowed character in entity name.");
++                    break;
+                 case NL_LIKE:
++                    this.failEntity("disallowed character in entity name.");
+                     this.entity += `${chunk.slice(start, this.prevI)}\n`;
+                     start = this.i;
+                     break;
+@@ -968,13 +988,14 @@ class SaxesParser {
+                     this.state = entityReturnState;
+                     let parsed;
+                     if (entity === "") {
+-                        this.fail("empty entity name.");
++                        this.failEntity("empty entity name.");
+                         parsed = "&;";
+                     }
+                     else {
+                         parsed = this.parseEntity(entity);
+                         this.entity = "";
+                     }
++                    this.entityStart = undefined;
+                     if (entityReturnState !== S_TEXT || this.textHandler !== undefined) {
+                         this.text += parsed;
+                     }
+@@ -1526,6 +1547,7 @@ class SaxesParser {
+                     return;
+                 case AMP:
+                     this.text += chunk.slice(start, this.prevI);
++                    this.entityStart = { line: this.line - 1, column: this.position - this.positionAtNewLine - 1 };
+                     this.state = S_ENTITY;
+                     this.entityReturnState = S_ATTRIB_VALUE_QUOTED;
+                     return;
+@@ -1575,6 +1597,7 @@ class SaxesParser {
+         const c = this.captureTo(ATTRIB_VALUE_UNQUOTED_TERMINATOR);
+         switch (c) {
+             case AMP:
++                this.entityStart = { line: this.line - 1, column: this.position - this.positionAtNewLine - 1 };
+                 this.state = S_ENTITY;
+                 this.entityReturnState = S_ATTRIB_VALUE_UNQUOTED;
+                 break;
+@@ -1655,6 +1678,7 @@ class SaxesParser {
+                     break scanLoop;
+                 }
+                 case AMP:
++                    this.entityStart = { line: this.line - 1, column: this.position - this.positionAtNewLine - 1 };
+                     this.state = S_ENTITY;
+                     this.entityReturnState = S_TEXT;
+                     if (handler !== undefined) {
+@@ -1733,6 +1757,7 @@ class SaxesParser {
+                     break outRootLoop;
+                 }
+                 case AMP:
++                    this.entityStart = { line: this.line - 1, column: this.position - this.positionAtNewLine - 1 };
+                     this.state = S_ENTITY;
+                     this.entityReturnState = S_TEXT;
+                     if (handler !== undefined) {
+@@ -1808,6 +1833,9 @@ class SaxesParser {
+      */
+     end() {
+         var _a, _b;
++        if (this.state === S_ENTITY) {
++            this.failEntity("unclosed entity reference.");
++        }
+         if (!this.sawRoot) {
+             this.fail("document must contain a root element.");
+         }
+@@ -2030,7 +2058,7 @@ class SaxesParser {
+             if (defined !== undefined) {
+                 return defined;
+             }
+-            this.fail(this.isName(entity) ? "undefined entity." :
++            this.failEntity(this.isName(entity) ? "undefined entity." :
+                 "disallowed character in entity name.");
+             return `&${entity};`;
+         }
+@@ -2043,7 +2071,7 @@ class SaxesParser {
+         }
+         // The character reference is required to match the CHAR production.
+         if (!this.isChar(num)) {
+-            this.fail("malformed character entity.");
++            this.failEntity("malformed character entity.");
+             return `&${entity};`;
+         }
+         return String.fromCodePoint(num);
