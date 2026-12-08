@@ -3,11 +3,15 @@ import {
   translateCursor,
   wrapWithEl,
   deleteTag,
+  splitElement,
+  insertForeign,
+  setElementNameProvider,
 } from "./commands";
 import { ERR_SCHEMA, ERR_VALID, ERR_WELLFORM } from "./constants";
 import { XMLDocumentManager } from "./core/XMLDocumentManager";
 import { validateDocument, validateWithSchematron } from "./services/validate";
 import { commands, languages, window, workspace } from "vscode";
+import ElementSelectionRangeProvider from "./services/elementSelection";
 
 import type {
   DiagnosticCollection,
@@ -195,14 +199,24 @@ export function activate(context: ExtensionContext) {
     new AutoRenameProvider(),
   );
 
+  const selectionProvider = new ElementSelectionRangeProvider();
+  const selectionRegister = languages.registerSelectionRangeProvider(
+    selector,
+    selectionProvider,
+  );
+
   // DIAGNOSTICS
   diagnosticCollection = languages.createDiagnosticCollection("xml-validation");
   context.subscriptions.push(diagnosticCollection);
 
   // COMPLETIONS PROVIDER
+  const completionProvider = new SalveCompletionProvider(getManager);
+  setElementNameProvider((document, position) =>
+    completionProvider.getElementNamesAt(document, position),
+  );
   languages.registerCompletionItemProvider(
     supportedLangs,
-    new SalveCompletionProvider(getManager),
+    completionProvider,
     "<",
     " ",
     '"',
@@ -233,7 +247,8 @@ export function activate(context: ExtensionContext) {
   });
 
   // Clear status after closing file.
-  workspace.onDidCloseTextDocument(() => {
+  workspace.onDidCloseTextDocument((document) => {
+    selectionProvider.clear(document);
     window.setStatusBarMessage("");
   });
 
@@ -253,11 +268,14 @@ export function activate(context: ExtensionContext) {
   context.subscriptions.push(
     formatRegister,
     rename,
+    selectionRegister,
     validateCommand,
     suggestAttValue,
     translateCursor,
     wrapWithEl,
     deleteTag,
+    splitElement,
+    insertForeign,
   );
   // Kick off on activation.
   commands.executeCommand("sxml.validate");
