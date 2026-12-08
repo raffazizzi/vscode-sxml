@@ -3,7 +3,6 @@ import {
   translateCursor,
   wrapWithEl,
   deleteTag,
-  expandSelection,
   splitElement,
   insertForeign,
   setElementNameProvider,
@@ -12,6 +11,7 @@ import { ERR_SCHEMA, ERR_VALID, ERR_WELLFORM } from "./constants";
 import { XMLDocumentManager } from "./core/XMLDocumentManager";
 import { validateDocument, validateWithSchematron } from "./services/validate";
 import { commands, languages, window, workspace } from "vscode";
+import ElementSelectionRangeProvider from "./services/elementSelection";
 
 import type {
   DiagnosticCollection,
@@ -199,6 +199,12 @@ export function activate(context: ExtensionContext) {
     new AutoRenameProvider(),
   );
 
+  const selectionProvider = new ElementSelectionRangeProvider();
+  const selectionRegister = languages.registerSelectionRangeProvider(
+    selector,
+    selectionProvider,
+  );
+
   // DIAGNOSTICS
   diagnosticCollection = languages.createDiagnosticCollection("xml-validation");
   context.subscriptions.push(diagnosticCollection);
@@ -241,7 +247,8 @@ export function activate(context: ExtensionContext) {
   });
 
   // Clear status after closing file.
-  workspace.onDidCloseTextDocument(() => {
+  workspace.onDidCloseTextDocument((document) => {
+    selectionProvider.clear(document);
     window.setStatusBarMessage("");
   });
 
@@ -261,12 +268,12 @@ export function activate(context: ExtensionContext) {
   context.subscriptions.push(
     formatRegister,
     rename,
+    selectionRegister,
     validateCommand,
     suggestAttValue,
     translateCursor,
     wrapWithEl,
     deleteTag,
-    expandSelection,
     splitElement,
     insertForeign,
   );

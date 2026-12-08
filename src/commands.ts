@@ -110,27 +110,6 @@ export const deleteTag = commands.registerTextEditorCommand(
   },
 );
 
-export const expandSelection = commands.registerTextEditorCommand(
-  "sxml.expandSelection",
-  (editor) => {
-    const doc = editor.document;
-    const elements = parseElements(doc.getText());
-    editor.selections = editor.selections.map((sel) => {
-      const el = findParent(
-        elements,
-        doc.offsetAt(sel.start),
-        doc.offsetAt(sel.end),
-      );
-      return el
-        ? new Selection(
-            doc.positionAt(el.openStart),
-            doc.positionAt(el.closeEnd),
-          )
-        : sel;
-    });
-  },
-);
-
 export const splitElement = commands.registerTextEditorCommand(
   "sxml.splitElement",
   (editor) => {

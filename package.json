@@ -59,11 +59,6 @@
         "category": "Scholarly XML"
       },
       {
-        "command": "sxml.expandSelection",
-        "title": "Expand selection to parent element",
-        "category": "Scholarly XML"
-      },
-      {
         "command": "sxml.splitElement",
         "title": "Split current element at cursor position",
         "category": "Scholarly XML"
@@ -95,7 +90,7 @@
       {
         "key": "ctrl+alt+e",
         "mac": "ctrl+cmd+e",
-        "command": "sxml.expandSelection",
+        "command": "editor.action.smartSelect.expand",
         "when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
       },
       {

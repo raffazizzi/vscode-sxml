@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { parseElements, findEnclosing } from "../services/elements";
+import { parseElements, findEnclosing, findParent } from "../services/elements";
 
 suite("parseElements", () => {
   test("reports offsets for a nested element", () => {
@@ -54,5 +54,37 @@ suite("findEnclosing", () => {
 
   test("cursor outside every element finds nothing", () => {
     assert.strictEqual(findEnclosing(elements, text.length), undefined);
+  });
+});
+
+suite("findParent", () => {
+  const text = "<a><b>x</b></a>";
+  const elements = parseElements(text);
+  const b = text.indexOf("<b>");
+  const bEnd = text.indexOf("</b>") + "</b>".length;
+
+  test("a cursor in text finds the innermost element", () => {
+    const x = text.indexOf("x");
+    assert.strictEqual(findParent(elements, x, x)?.name, "b");
+  });
+
+  test("a selection of an element finds its parent", () => {
+    assert.strictEqual(findParent(elements, b, bEnd)?.name, "a");
+  });
+
+  test("the root has no parent", () => {
+    assert.strictEqual(findParent(elements, 0, text.length), undefined);
+  });
+
+  test("a selection of the content finds the element itself", () => {
+    const x = text.indexOf("x");
+    assert.strictEqual(findParent(elements, x, x + 1)?.name, "b");
+  });
+
+  test("a self closing element is found", () => {
+    const t = "<a><br/></a>";
+    const els = parseElements(t);
+    const at = t.indexOf("<br/>") + 1;
+    assert.strictEqual(findParent(els, at, at)?.name, "br");
   });
 });
