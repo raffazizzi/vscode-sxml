@@ -50,9 +50,14 @@ export async function resolveXIncludes(xmlSource: string, depth = 0): Promise<st
         const hrefAttr = node.attributes.href as SaxesAttributeNS | undefined;
         if (hrefAttr) {
           const href = hrefAttr.value;
-          const hrefURL = normalizeSchemaUrl(href);
           const line = resolverParser.line;
           const col = resolverParser.column;
+          const hrefURL = normalizeSchemaUrl(href);
+          if (!hrefURL) {
+            const err = new Error(`Could not resolve XInclude href "${href}"`);
+            outputParts.push(`<?xml-xi-error err="${err}" parent-start="${resolverParser.position}" parent-col="${col}"?>`);
+            return;
+          }
           const makePI = (resolvedNestedXml: string) => {
             // Wrap the resolved content in our source map PIs
 

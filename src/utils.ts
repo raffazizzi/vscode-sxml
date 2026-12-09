@@ -1,10 +1,16 @@
 import { Uri, window } from "vscode";
 import { NodePath, XPathStep } from "./types";
 
-export function normalizeSchemaUrl(schemaURL: string, baseUri?: string): string {
+/**
+ * Resolve a schema (or XInclude) reference to an absolute URI string.
+ * Returns undefined when a relative reference cannot be resolved because there is
+ * neither a base URI nor an active editor to resolve it against.
+ */
+export function normalizeSchemaUrl(schemaURL: string, baseUri?: string): string | undefined {
   try {
     const parsed = new URL(schemaURL);
-    if (parsed.protocol.length > 2 && schemaURL.includes("://")) {
+    // A one-letter "protocol" is a Windows drive letter (C:\x.rng), not a URL scheme.
+    if (parsed.protocol.length > 2) {
       return schemaURL;
     }
   } catch {
@@ -16,7 +22,8 @@ export function normalizeSchemaUrl(schemaURL: string, baseUri?: string): string 
     return Uri.file(schemaURL).toString();
   }
 
-  // Treat as relative path
+  // Treat as relative path. Uri.joinPath only splits on "/", so normalise Windows separators.
+  schemaURL = schemaURL.replace(/\\/g, "/");
   if (baseUri) {
     try {
       const base = Uri.parse(baseUri);
@@ -30,7 +37,7 @@ export function normalizeSchemaUrl(schemaURL: string, baseUri?: string): string 
     return Uri.joinPath(window.activeTextEditor.document.uri, "..", schemaURL).toString();
   }
 
-  return schemaURL;
+  return undefined;
 }
 
 export function truncate(str: string, n: number){

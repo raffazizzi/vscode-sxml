@@ -37,6 +37,9 @@ export async function runSchematron(options: SchematronRunOptions): Promise<Sche
   }
 
   const url = await getWebWorkerUrl();
+  if (signal.aborted) {
+    return {};
+  }
   let worker: Worker | undefined;
   try {
     worker = url ? new Worker(url) : undefined;
@@ -56,8 +59,16 @@ export async function runSchematron(options: SchematronRunOptions): Promise<Sche
     return result;
   }
 
-  // No worker available: run in the extension host itself (blocks it while running).
-  return runSchematronJob(job);
+  // No worker available: run in the extension host itself. Saxon-JS runs synchronously,
+  // so a run that has started cannot be interrupted. Yield once first so that an abort
+  // issued right after this call (e.g. the user keeps typing) skips the run entirely,
+  // and drop the result if the validation was aborted while it ran.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  if (signal.aborted) {
+    return {};
+  }
+  const fallbackResult = await runSchematronJob(job);
+  return signal.aborted ? {} : fallbackResult;
 }
 
 function awaitWorker(
@@ -95,6 +106,8 @@ function getWebWorkerUrl(): Promise<string | undefined> {
         return URL.createObjectURL(blob);
       } catch (err) {
         console.error("Could not load the Schematron web worker; validating in the extension host instead.", err);
+        // Do not cache the failure: try loading the worker again on the next run.
+        webWorkerUrl = undefined;
         return undefined;
       }
     })();

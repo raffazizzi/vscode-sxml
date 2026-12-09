@@ -26,8 +26,8 @@ export class XMLDocumentManager {
   }
 
   private async grammarFromSource(rngSource: string): Promise<[Grammar, string] | void> {
-    const schemaURL = new URL(rngSource);
     try {
+      const schemaURL = new URL(rngSource);
       const s = await convertRNGToPattern(schemaURL, {
         resourceLoader: createResourceLoader()
       } as any);

@@ -361,15 +361,21 @@ export async function validateWithSchematron(manager: XMLDocumentManager, signal
   const diagnostics: Diagnostic[] = [];
   const errorCount = errors ? errors.length : 0;
 
-  if (errors) {
-    for (const err of errors) {
-      const errLoc = await locateSchErrInXML(xmlSource, err.location);
-      if (errLoc) {
-        const [startLine, startColumn, endLine, endColumn] = errLoc;
-        const errorRange = new Range(startLine, startColumn, endLine, endColumn);
-        diagnostics.push(new Diagnostic(errorRange, err.text));
+  try {
+    if (errors) {
+      for (const err of errors) {
+        if (signal.aborted) return;
+        const errLoc = await locateSchErrInXML(xmlSource, err.location);
+        if (errLoc) {
+          const [startLine, startColumn, endLine, endColumn] = errLoc;
+          const errorRange = new Range(startLine, startColumn, endLine, endColumn);
+          diagnostics.push(new Diagnostic(errorRange, err.text));
+        }
       }
     }
+  } catch (error) {
+    console.error('Could not map Schematron results to the document:', error);
+    return;
   }
 
   return {

@@ -116,4 +116,16 @@ const webWorkerConfig = {
   externals: {}
 };
 
-module.exports = [nodeConfig, webExtensionConfig, webWorkerConfig];
+/**@type {import('webpack').Configuration}*/
+const webTestConfig = {
+  ...webExtensionConfig,
+  entry: {
+    test: './src/web-test/index.ts'
+  }
+};
+
+// The web test bundle is only built for `npm run test-web` (--env webtest), so it is not packaged.
+module.exports = (env = {}) =>
+  env.webtest
+    ? [webExtensionConfig, webWorkerConfig, webTestConfig]
+    : [nodeConfig, webExtensionConfig, webWorkerConfig];

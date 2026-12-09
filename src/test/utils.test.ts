@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { truncate, parseXPath, matchPath } from "../utils";
+import { truncate, parseXPath, matchPath, normalizeSchemaUrl } from "../utils";
 
 suite("utils.ts", () => {
 
@@ -83,6 +83,32 @@ suite("utils.ts", () => {
       ];
       const steps = parseXPath("/Q{}root[1]");
       assert.ok(!matchPath(path, steps));
+    });
+  });
+  suite("normalizeSchemaUrl", () => {
+    const base = "file:///proj/docs/doc.xml";
+
+    test("absolute http URL → unchanged", () => {
+      assert.strictEqual(normalizeSchemaUrl("https://example.org/tei.rng", base), "https://example.org/tei.rng");
+    });
+
+    test("absolute URL without // (file:/, urn:) → unchanged", () => {
+      assert.strictEqual(normalizeSchemaUrl("file:/home/me/tei.rng", base), "file:/home/me/tei.rng");
+      assert.strictEqual(normalizeSchemaUrl("urn:x-test:tei", base), "urn:x-test:tei");
+    });
+
+    test("relative path → resolved against the base document", () => {
+      assert.strictEqual(normalizeSchemaUrl("../schemas/tei.rng", base), "file:///proj/schemas/tei.rng");
+    });
+
+    test("relative path with backslashes → resolved like forward slashes", () => {
+      assert.strictEqual(normalizeSchemaUrl("..\\schemas\\tei.rng", base), "file:///proj/schemas/tei.rng");
+    });
+
+    test("Windows drive path → file URI, not a URL with a one-letter scheme", () => {
+      const result = normalizeSchemaUrl("C:\\schemas\\tei.rng", base);
+      // Backslashes only split into segments on Windows, so check the prefix only.
+      assert.ok(result?.startsWith("file:///c%3A"), String(result));
     });
   });
 });

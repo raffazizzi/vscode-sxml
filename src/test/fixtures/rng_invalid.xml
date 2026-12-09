@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-model schematypens="http://relaxng.org/ns/structure/1.0" type="application/xml" href="test.rng"?>
+<addressBook>
+  <card><name>John Smith</name><phone>555-0100</phone></card>
+</addressBook>
