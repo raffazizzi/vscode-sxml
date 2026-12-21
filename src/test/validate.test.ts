@@ -124,4 +124,29 @@ suite("Schematron error locations", () => {
     assert.deepStrictEqual(loc, [0, xml.indexOf('n="x"'), 0, xml.indexOf('n="x"') + 'n="x"'.length]);
   });
 
+  async function locateAttr(source: string, attr: string, xpath = "/Q{}root[1]/Q{}item[1]/@Q{}n") {
+    const start = source.indexOf(attr);
+    assert.deepStrictEqual(await locateSchErrInXML(source, xpath), [0, start, 0, start + attr.length]);
+  }
+
+  test("an attribute value with entities covers the attribute", () =>
+    locateAttr('<root><item n="a&amp;b"/></root>', 'n="a&amp;b"'));
+
+  test("an attribute with spaces around = covers the attribute", () =>
+    locateAttr("<root><item n = 'x'/></root>", "n = 'x'"));
+
+  test("a prefixed attribute covers the attribute", () =>
+    locateAttr('<root xmlns:p="urn:p"><item p:n="x"/></root>', 'p:n="x"',
+               "/Q{}root[1]/Q{}item[1]/@Q{urn:p}n"));
+
+  test("an attribute spanning lines starts on its first line", async () => {
+    const source = '<root><item n="a\nb"/></root>';
+    assert.deepStrictEqual(await locateSchErrInXML(source, "/Q{}root[1]/Q{}item[1]/@Q{}n"),
+                           [0, source.indexOf("n="), 1, 2]);
+  });
+
+  test("an attribute missing on the matched element is not found", async () => {
+    const source = '<root><item n="x"/><item/></root>';
+    assert.strictEqual(await locateSchErrInXML(source, "/Q{}root[1]/Q{}item[2]/@Q{}n"), null);
+  });
 });

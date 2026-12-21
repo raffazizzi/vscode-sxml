@@ -398,8 +398,9 @@ export async function locateSchErrInXML(xml: string, xpath: string): Promise<[nu
 
   let currentTagName: string | null = null;
   let tagStartPos: { line: number; column: number } | null = null;
-  const attributePositions: {
-    [key: string]: { line: number; startCol: number; endCol: number };
+  // Attributes of the element being opened, by name as written; reset at each start tag.
+  let attributePositions: {
+    [key: string]: { startLine: number; startCol: number; endLine: number; endCol: number };
   } = {};
 
   return new Promise((resolve, reject) => {
@@ -407,7 +408,9 @@ export async function locateSchErrInXML(xml: string, xpath: string): Promise<[nu
 
     parser.on("opentagstart", (tag) => {
       currentTagName = null;
-      // parser.columnIndex (UTF-16, like VS Code) is just past "<" + tag.name, so we subtract both.
+      attributePositions = {};
+      // parser.columnIndex (UTF-16, like VS Code) is just past the character
+      // that ends the name, so this lands on the first character of the name.
       tagStartPos = { line: parser.line - 1, column: parser.columnIndex - tag.name.length - 1};
       siblingCountStack.push({});
     });
@@ -416,17 +419,20 @@ export async function locateSchErrInXML(xml: string, xpath: string): Promise<[nu
       if (!attr.prefix && attr.local === "xmlns") return;
       const name =
         attr.prefix !== undefined && attr.prefix !== "" ? `${attr.prefix}:${attr.local}` : attr.local;
-      const nameLength = name.length;
-      // parser.columnIndex includes the equal, both quotes and the attribute value.
-      const startCol = parser.columnIndex - nameLength - attr.value.length - 3;
+      // Measure the attribute in the source: attr.value has entities expanded
+      // and whitespace normalized, and there may be spaces around "=".
+      const end = parser.position; // just past the closing quote
+      let i = xml.lastIndexOf(xml[end - 1], end - 2) - 1; // before the opening quote
+      while (/[\s=]/.test(xml[i])) i--;
+      const start = i + 1 - name.length;
+      const lines = xml.slice(start, end).split(/\r\n?|\n/);
+      const endLine = parser.line - 1;
       const endCol = parser.columnIndex;
+      const startCol = lines.length === 1
+        ? endCol - (end - start)
+        : start - (Math.max(xml.lastIndexOf("\n", start - 1), xml.lastIndexOf("\r", start - 1)) + 1);
 
-      const key = `{${attr.uri || ""}}${attr.local}`;
-      attributePositions[key] = {
-        line: parser.line - 1,
-        startCol,
-        endCol,
-      };
+      attributePositions[name] = { startLine: endLine - (lines.length - 1), startCol, endLine, endCol };
     });
 
     parser.on("opentag", (tag: SaxesTag) => {
@@ -481,11 +487,13 @@ export async function locateSchErrInXML(xml: string, xpath: string): Promise<[nu
         pathStack.length === steps.length - 1 &&
         matchPath(pathStack, steps.slice(0, -1))
       ) {
-        const attrKey = `{${lastStep.name.namespace}}${lastStep.name.local}`;
-        const pos = attributePositions[attrKey];
+        // Namespaces are only resolved once the start tag is complete.
+        const attr = Object.values(tag.attributes as Record<string, SaxesAttributeNS>)
+          .find(a => (a.uri ?? "") === lastStep.name.namespace && a.local === lastStep.name.local);
+        const pos = attr && attributePositions[attr.name];
         if (pos) {
           found = true;
-          resolve([pos.line, pos.startCol, pos.line, pos.endCol]);
+          resolve([pos.startLine, pos.startCol, pos.endLine, pos.endCol]);
         }
       }
     });
