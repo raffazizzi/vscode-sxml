@@ -4,25 +4,31 @@ import { convertRNGToPattern, DefaultNameResolver, Grammar } from "salve-annos";
 import { SaxesParser } from "@salve-iterum/saxes";
 import { Uri, workspace } from "vscode";
 import { XMLDocumentManager } from "../core/XMLDocumentManager";
-import { validateDocument } from "../services/validate";
+import { locateSchErrInXML, validateDocument } from "../services/validate";
 import { resolveXIncludes } from "../services/xinclude";
 
 suite("Entity error locations", () => {
   let grammar: Grammar;
+  let addressBook: Grammar;
+
+  async function load(fixture: string): Promise<Grammar> {
+    const schema = Uri.file(join(__dirname, "../../src/test/fixtures", fixture));
+    return (await convertRNGToPattern(new URL(schema.toString()))).pattern;
+  }
 
   suiteSetup(async () => {
-    const schema = Uri.file(join(__dirname, "../../src/test/fixtures/entities.rng"));
-    grammar = (await convertRNGToPattern(new URL(schema.toString()))).pattern;
+    grammar = await load("entities.rng");
+    addressBook = await load("test.rng");
   });
 
-  async function validate(text: string, schema: boolean) {
+  async function validate(text: string, schema: boolean, other?: Grammar) {
     const document = await workspace.openTextDocument({ language: "xml", content: text });
     const manager = new XMLDocumentManager();
     manager.uri = document.uri;
     manager.documentText = await resolveXIncludes(text);
     manager.parser = new SaxesParser({ xmlns: true, position: true });
     manager.nameResolver = new DefaultNameResolver();
-    manager.getGrammar = async () => schema ? grammar : undefined;
+    manager.getGrammar = async () => other ?? (schema ? grammar : undefined);
     const result = await validateDocument(manager, new AbortController().signal);
     assert.ok(result);
     return { result, document };
@@ -84,4 +90,38 @@ suite("Entity error locations", () => {
       assert.strictEqual(diagnostic.range.end.character, text.split("\n")[1].length);
     });
   }
+
+  // VS Code columns count UTF-16 code units; an astral character counts twice.
+  test("a well-formedness error after emoji covers the close tag", async () => {
+    const text = "<root>😀😀</x></root>";
+    const { result, document } = await validate(text, false);
+    const start = document.positionAt(text.indexOf("</x>"));
+    assert.deepStrictEqual(result.diagnostics[0].range.start, start);
+    assert.strictEqual(result.diagnostics[0].range.end.character, start.character + "</x>".length);
+  });
+
+  test("a schema error after emoji covers the tag", async () => {
+    const text = "<addressBook><!--😀😀--><bogus/></addressBook>";
+    const { result, document } = await validate(text, false, addressBook);
+    const start = document.positionAt(text.indexOf("<bogus/>"));
+    assert.deepStrictEqual(result.diagnostics[0].range.start, start);
+    assert.strictEqual(result.diagnostics[0].range.end.character, start.character + "<bogus/>".length);
+  });
+});
+
+suite("Schematron error locations", () => {
+  // VS Code columns count UTF-16 code units; an astral character counts twice.
+  const xml = '<root><!--😀😀--><item n="x"/></root>';
+
+  test("an element after emoji covers its name", async () => {
+    const loc = await locateSchErrInXML(xml, "/Q{}root[1]/Q{}item[1]");
+    const start = xml.indexOf("<item") + 1;
+    assert.deepStrictEqual(loc, [0, start, 0, start + "item".length]);
+  });
+
+  test("an attribute after emoji covers the attribute", async () => {
+    const loc = await locateSchErrInXML(xml, "/Q{}root[1]/Q{}item[1]/@Q{}n");
+    assert.deepStrictEqual(loc, [0, xml.indexOf('n="x"'), 0, xml.indexOf('n="x"') + 'n="x"'.length]);
+  });
+
 });

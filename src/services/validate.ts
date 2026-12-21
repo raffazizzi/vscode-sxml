@@ -123,7 +123,7 @@ function validateXml(
 
       for (const err of ret) {
         let lineNumber = parser.line - 1; // Convert to 0-based line
-        let errorColumn = parser.column;
+        let errorColumn = parser.columnIndex;
         let startColumn = 0;
         let message = err.msg;
 
@@ -223,7 +223,7 @@ function validateXml(
         name: node.name,
         hasContext: nsDefinitions.length !== 0,
         line: parser.line,
-        column: parser.column
+        column: parser.columnIndex
       });
     });
 
@@ -295,17 +295,14 @@ function validateXml(
     const e = err as SaxesError;
     let { message } = e;
     error = ERR_WELLFORM;
-    let lineNumber = parser.line - 1; // Convert to 0-based line
-    let errorColumn = parser.column;
-    let startColumn = 0;
+    // saxes errors carry their position (UTF-16 columns, like VS Code); errors
+    // thrown by our own handlers don't, so fall back to the parser's.
+    let lineNumber = (e.line ?? parser.line) - 1; // Convert to 0-based line
+    let errorColumn = e.columnIndex ?? parser.columnIndex;
     // saxes reports entity errors just after the "&" that starts the reference,
     // not where it noticed the problem (possibly many lines later).
-    const atAmp = e.line !== undefined && e.columnIndex !== undefined && message.includes("entity");
-    if (atAmp) {
-      lineNumber = e.line! - 1;
-      errorColumn = e.columnIndex!;
-      startColumn = errorColumn - 1;
-    }
+    const atAmp = e.columnIndex !== undefined && message.includes("entity");
+    let startColumn = atAmp ? errorColumn - 1 : 0;
     ({lineNumber, errorColumn, startColumn, message} = reportError(lineNumber, errorColumn, startColumn, message, atAmp));
     let range = new Range(lineNumber, startColumn, lineNumber, errorColumn);
     diagnostics.push(new Diagnostic(range, message));
@@ -391,7 +388,7 @@ export async function validateWithSchematron(manager: XMLDocumentManager, signal
   });
 }
 
-async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, number, number, number] | null> {
+export async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, number, number, number] | null> {
   // gives the xpath expression, finds the line number using saxes parser
   const steps = parseXPath(xpath);
   const parser = new SaxesParser({ xmlns: true, position: true });
@@ -410,8 +407,8 @@ async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, n
 
     parser.on("opentagstart", (tag) => {
       currentTagName = null;
-      // parser.column includes "<" + tag.name.length, so we subtract both.
-      tagStartPos = { line: parser.line - 1, column: parser.column - tag.name.length - 1};
+      // parser.columnIndex (UTF-16, like VS Code) is just past "<" + tag.name, so we subtract both.
+      tagStartPos = { line: parser.line - 1, column: parser.columnIndex - tag.name.length - 1};
       siblingCountStack.push({});
     });
 
@@ -420,9 +417,9 @@ async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, n
       const name =
         attr.prefix !== undefined && attr.prefix !== "" ? `${attr.prefix}:${attr.local}` : attr.local;
       const nameLength = name.length;
-      // parser.column includes the equal, the _first_ quote and the attribute value.
-      const startCol = parser.column - nameLength - attr.value.length - 3;
-      const endCol = parser.column;
+      // parser.columnIndex includes the equal, both quotes and the attribute value.
+      const startCol = parser.columnIndex - nameLength - attr.value.length - 3;
+      const endCol = parser.columnIndex;
 
       const key = `{${attr.uri || ""}}${attr.local}`;
       attributePositions[key] = {
