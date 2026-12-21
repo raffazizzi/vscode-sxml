@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import { join } from "path";
 import { convertRNGToPattern, DefaultNameResolver, Grammar } from "salve-annos";
-import { SaxesParser } from "saxes";
+import { SaxesParser } from "@salve-iterum/saxes";
 import { Uri, workspace } from "vscode";
 import { XMLDocumentManager } from "../core/XMLDocumentManager";
 import { validateDocument } from "../services/validate";
@@ -46,7 +46,8 @@ suite("Entity error locations", () => {
         const { result, document } = await validate(text, schema);
         const diagnostic = result.diagnostics.find(d => /entity/.test(d.message));
         assert.ok(diagnostic);
-        const start = document.positionAt(text.indexOf("&"));
+        // VS Code normalizes line endings, so look the "&" up in its copy.
+        const start = document.positionAt(document.getText().indexOf("&"));
         assert.deepStrictEqual(diagnostic.range.start, start);
         assert.strictEqual(diagnostic.range.end.character, start.character + 1);
       });
@@ -55,6 +56,7 @@ suite("Entity error locations", () => {
     for (const text of [
       '<root value="&quot;">&amp;&lt;&gt;&apos;&#65;&#x1F600;</root>',
       "<root><!-- & bad; --><![CDATA[& bad;]]><?test & bad;?></root>",
+      '<!DOCTYPE root [<!ENTITY foo "bar">]><root>&foo;</root>',
     ]) {
       test(`${label}: accepts ${JSON.stringify(text)}`, async () => {
         const { result } = await validate(text, schema);
@@ -82,27 +84,4 @@ suite("Entity error locations", () => {
       assert.strictEqual(diagnostic.range.end.character, text.split("\n")[1].length);
     });
   }
-
-  test("Saxes retains the position across input chunks and resets it", () => {
-    const parser = new SaxesParser({ xmlns: true });
-    parser.write("<root>😀&");
-    assert.throws(() => parser.write("bad;"), (error: any) => {
-      assert.deepStrictEqual(error.entityStart, { line: 0, column: 8 });
-      return true;
-    });
-    const reusable = new SaxesParser({ xmlns: true });
-    reusable.write("<root>&amp;</root>").close();
-    assert.throws(() => reusable.write("<root>&bad;"), (error: any) => {
-      assert.deepStrictEqual(error.entityStart, { line: 0, column: 6 });
-      return true;
-    });
-  });
-
-  test("unrelated parsing errors have no entity location", () => {
-    const parser = new SaxesParser({ xmlns: true });
-    assert.throws(() => parser.write("<root>&amp;</wrong>"), (error: any) => {
-      assert.strictEqual(error.entityStart, undefined);
-      return true;
-    });
-  });
 });

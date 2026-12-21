@@ -1,5 +1,5 @@
 import { ERR_SCH, ERR_VALID, ERR_WELLFORM, NO_ERR } from "../constants";
-import { SaxesParser } from "saxes";
+import { SaxesParser } from "@salve-iterum/saxes";
 import { Diagnostic, Range, window, workspace } from "vscode";
 import { Worker } from 'worker_threads';
 import { join, basename } from 'path';
@@ -9,7 +9,7 @@ import type { XMLDocumentManager } from "../core/XMLDocumentManager";
 import type { ValidationResult, TagInfo, XIncludeLocation, NodePath } from "../types";
 import type { DefaultNameResolver, Grammar } from "salve-annos";
 import type { Base } from "salve-annos/lib/salve/name_patterns";
-import type { SaxesAttributeNS, SaxesTag } from "saxes";
+import type { SaxesAttributeNS, SaxesError, SaxesTag } from "@salve-iterum/saxes";
 import { matchPath, parseXPath } from "../utils";
 
 // Some code in this file is derived from:
@@ -26,16 +26,16 @@ export async function validateDocument(manager: XMLDocumentManager, signal: Abor
   const nameResolver = manager.nameResolver;
 
   if (parser && nameResolver && docUri) {
-    return validateWithSchema(docUri.toString(), xmlSource, grammar, nameResolver, parser, signal);
+    return validateXml(docUri.toString(), xmlSource, grammar, nameResolver, parser, signal);
   }
 }
 
-function validateWithSchema(
-  docUri: string, 
-  xmlSource: string, 
-  tree: Grammar | void,
-  nameResolver: DefaultNameResolver, 
-  parser: SaxesParser, 
+function validateXml(
+  docUri: string,
+  xmlSource: string,
+  grammar: Grammar | undefined,
+  nameResolver: DefaultNameResolver,
+  parser: SaxesParser,
   signal: AbortSignal
 ): ValidationResult | void {
 
@@ -53,7 +53,7 @@ function validateWithSchema(
   let error = NO_ERR;
   let errorCount = 0;
   const diagnostics: Diagnostic[] = [];
-  const walker = tree?.newWalker(nameResolver);
+  const walker = grammar?.newWalker(nameResolver);
   const includeLocationStack: XIncludeLocation[] = [];
   const nestedIncludeStack: string[] = [];
   // This variable tracks the total number of lines added by includes,
@@ -134,17 +134,17 @@ function validateWithSchema(
         }
 
         ({lineNumber, errorColumn, startColumn, message} = reportError(lineNumber, errorColumn, startColumn, message));
-    
+
         // Create range from the start of the tag to the error column
         let range = new Range(lineNumber, startColumn, lineNumber, errorColumn);
-    
+
         const names = err.getNames();
         const namesMsg = names.map((n: Base) => {
             const name = n.toJSON();
             let ns = name.ns ? `(${name.ns})` : "";
             return `"${name.name}" ${ns}`;
         }).join(" ");
-    
+
         diagnostics.push(new Diagnostic(range, `${message} — ${namesMsg}`));
       }
     }
@@ -159,7 +159,7 @@ function validateWithSchema(
       textBuf = "";
     }
   }
-  
+
   try {
     parser.on("processinginstruction", (pi) => {
       const getAttr = (name: string) => (pi.body.match(new RegExp(`${name}="([^"]*)"`)) || [])[1];
@@ -226,11 +226,11 @@ function validateWithSchema(
         column: parser.column
       });
     });
-  
+
     parser.on("text", (text: string) => {
       textBuf += text;
     });
-  
+
     parser.on("closetag", () => {
       flushTextBuf();
       const tagInfo = tagStack.pop();
@@ -243,11 +243,10 @@ function validateWithSchema(
         nameResolver.leaveContext();
       }
     });
-  
+
     const entityRe = /^<!ENTITY\s+([^\s]+)\s+([""])(.*?)\2\s*>\s*/;
-  
+
     parser.on("doctype", (doctype: string) => {
-      if (!tree) return;
       // This is an extremely primitive way to handle ENTITY declarations in a
       // DOCTYPE. It is unlikely to support any kind of complicated construct.
       let cleaned = doctype
@@ -255,7 +254,7 @@ function validateWithSchema(
         .replace(/].*?$/, "")
         .replace(/<!--(?:.|\n|\r)*?-->/g, "")
         .trim();
-  
+
       while (cleaned.length !== 0) {
         const match = entityRe.exec(cleaned);
         if (match !== null) {
@@ -273,7 +272,7 @@ function validateWithSchema(
         }
       }
     });
-  
+
     parser.on("end", () => {
       if (!walker) return;
       const result = walker.end();
@@ -286,26 +285,31 @@ function validateWithSchema(
         }
       }
     });
-  
+
     parser.write(xmlSource).close();
   } catch(err) {
     // check if the validation has been aborted before reporting.
     if (signal.aborted) return;
-  
+
     errorCount++;
-    const e = err as Error & { entityStart?: { line: number; column: number } };
+    const e = err as SaxesError;
     let { message } = e;
     error = ERR_WELLFORM;
-    let lineNumber = e.entityStart?.line ?? parser.line - 1;
-    let startColumn = e.entityStart?.column ?? 0;
-    let errorColumn = e.entityStart ? startColumn + 1 : parser.column;
-    if (e.entityStart) {
-      message = message.replace(/^\d+:\d+:/, `${lineNumber + 1}:${startColumn + 1}:`);
+    let lineNumber = parser.line - 1; // Convert to 0-based line
+    let errorColumn = parser.column;
+    let startColumn = 0;
+    // saxes reports entity errors just after the "&" that starts the reference,
+    // not where it noticed the problem (possibly many lines later).
+    const atAmp = e.line !== undefined && e.columnIndex !== undefined && message.includes("entity");
+    if (atAmp) {
+      lineNumber = e.line! - 1;
+      errorColumn = e.columnIndex!;
+      startColumn = errorColumn - 1;
     }
-    ({lineNumber, errorColumn, startColumn, message} = reportError(lineNumber, errorColumn, startColumn, message, !!e.entityStart));
+    ({lineNumber, errorColumn, startColumn, message} = reportError(lineNumber, errorColumn, startColumn, message, atAmp));
     let range = new Range(lineNumber, startColumn, lineNumber, errorColumn);
     diagnostics.push(new Diagnostic(range, message));
-  } 
+  }
 
   return {
     errorType: error,
