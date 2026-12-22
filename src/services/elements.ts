@@ -1,4 +1,4 @@
-import { SaxesParser } from "saxes";
+import { SaxesParser } from "@salve-iterum/saxes";
 
 export interface ElementRange {
   name: string;

@@ -4,7 +4,7 @@ import type { Diagnostic } from 'vscode';
 
 export interface StoredGrammar {
   uri?: string;
-  grammar?: Grammar | void;
+  grammar?: Grammar;
   rawText?: string;
 }
 

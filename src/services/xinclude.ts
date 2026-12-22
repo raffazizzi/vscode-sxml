@@ -1,9 +1,9 @@
 import { XINCLUDE_LOCAL, XINCLUDE_NS } from "../constants";
 import { normalizeSchemaUrl } from "../utils";
-import { SaxesParser } from "saxes";
+import { SaxesParser } from "@salve-iterum/saxes";
 import { Uri, window, workspace } from "vscode";
 
-import type { SaxesAttributeNS, SaxesTag } from "saxes";
+import type { SaxesAttributeNS, SaxesTag } from "@salve-iterum/saxes";
 
 export async function resolveXIncludes(xmlSource: string, depth = 0): Promise<string> {
   const resolverParser = new SaxesParser({ xmlns: true, position: true });
