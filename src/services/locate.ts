@@ -1,6 +1,6 @@
-import { normalizeSchemaUrl } from "../utils";
+import { normalizeSchemaUrl, readText } from "../utils";
 import { RELAXNG_NS, SCHEMATRON_NS } from "../constants";
-import { Uri, window, workspace } from "vscode";
+import { window, workspace } from "vscode";
 
 import type { StoredSchematron, XmlModelPI } from "../types";
 import type { TextDocument } from "vscode";
@@ -65,14 +65,7 @@ export async function locateSchematron(document: TextDocument, rngURI?: string):
     embedded = true;
   } else if (uri) {
     try {
-      if (uri.startsWith("http")) {
-        const response = await fetch(uri);
-        if (!response.ok) throw new Error(`Failed to fetch ${uri}: ${response.statusText}`);
-        rawText = await response.text();
-      } else {
-        const doc = await workspace.openTextDocument(Uri.parse(uri));
-        rawText = doc.getText();
-      }
+      rawText = await readText(uri);
     } catch (err) {
       console.log(err);
       window.showInformationMessage("Could not fetch schematron from URL.");

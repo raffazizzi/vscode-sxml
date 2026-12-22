@@ -1,6 +1,6 @@
 import * as path from "path";
 import * as url from "url";
-import { window } from "vscode";
+import { Uri, window, workspace } from "vscode";
 import { NodePath, XPathStep } from "./types";
 
 export function normalizeSchemaUrl(schemaURL: string, baseUri?: string): string {
@@ -20,6 +20,16 @@ export function normalizeSchemaUrl(schemaURL: string, baseUri?: string): string 
       return url.pathToFileURL(path.join(basePath ?? ".", schemaURL)).toString();
     }
   }
+}
+
+/** Reads a text file from the web, or through VS Code (which includes unsaved edits). */
+export async function readText(uri: string): Promise<string> {
+  if (/^https?:/.test(uri)) {
+    const response = await fetch(uri);
+    if (!response.ok) throw new Error(`Failed to fetch ${uri}: ${response.statusText}`);
+    return response.text();
+  }
+  return (await workspace.openTextDocument(Uri.parse(uri))).getText();
 }
 
 export function truncate(str: string, n: number){

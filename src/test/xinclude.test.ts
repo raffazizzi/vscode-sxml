@@ -1,5 +1,10 @@
 import * as assert from "assert";
+import { createServer } from "http";
+import type { AddressInfo } from "net";
+import { join } from "path";
+import { Uri } from "vscode";
 import { resolveXIncludes } from "../services/xinclude";
+import { readText } from "../utils";
 
 suite("xinclude.ts", () => {
 
@@ -45,14 +50,25 @@ suite("xinclude.ts", () => {
   });
 
   test("source map PIs present in output when include resolves", async () => {
-    // This test only works if there's actually a resolvable file.
-    // We skip it here and note it requires a fixture file.
-    // See: src/test/fixtures/simple_include.xml + included.xml
-    // When those exist:
-    //   const result = await resolveXIncludes(xml);
-    //   assert.ok(result.includes("xml-xi-map-enter"));
-    //   assert.ok(result.includes("xml-xi-map-leave"));
-    assert.ok(true); // placeholder until fixtures are added
+    const included = Uri.file(join(__dirname, "../../src/test/fixtures/xi2.xml"));
+    const result = await resolveXIncludes(
+      `<root xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="${included}"/></root>`);
+    assert.match(result, /<\?xml-xi-map-enter [^>]*\?><name>Nomen Falsum<error\/><\/name><\?xml-xi-map-leave\?>/);
+  });
+
+  test("readText fetches http URLs and rejects on HTTP errors", async () => {
+    const server = createServer((req, res) => {
+      res.statusCode = req.url === "/ok.xml" ? 200 : 404;
+      res.end("<a/>");
+    }).listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      assert.strictEqual(await readText(`${base}/ok.xml`), "<a/>");
+      await assert.rejects(readText(`${base}/missing.xml`), /Failed to fetch/);
+    } finally {
+      server.close();
+    }
   });
 
 });
