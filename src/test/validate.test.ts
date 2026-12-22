@@ -47,6 +47,9 @@ suite("Entity error locations", () => {
       "<root>😀&bad;</root>",
       "<root>\r\ntext &bad;</root>",
       "<root>\rtext &bad;</root>",
+      '<!DOCTYPE root SYSTEM "root.dtd"><root>&missing;</root>',
+      '<!DOCTYPE root [<!-- <!ENTITY foo "bar"> -->]><root>&foo;</root>',
+      '<!DOCTYPE root [<!ENTITY % foo "bar">]><root>&foo;</root>',
     ]) {
       test(`${label}: points to & in ${JSON.stringify(text)}`, async () => {
         const { result, document } = await validate(text, schema);
@@ -63,6 +66,13 @@ suite("Entity error locations", () => {
       '<root value="&quot;">&amp;&lt;&gt;&apos;&#65;&#x1F600;</root>',
       "<root><!-- & bad; --><![CDATA[& bad;]]><?test & bad;?></root>",
       '<!DOCTYPE root [<!ENTITY foo "bar">]><root>&foo;</root>',
+      "<!DOCTYPE root [<!ENTITY foo 'bar'>]><root>&foo;</root>",
+      '<!DOCTYPE root [\n<!-- it\'s -->\n<!ENTITY foo "a]>b">\n]>\n<root>&foo;</root>',
+      '<!DOCTYPE root [<!ENTITY foo "one"><!ENTITY foo "two">]><root>&foo;</root>',
+      "<!DOCTYPE root><root/>",
+      '<!DOCTYPE root SYSTEM "root.dtd"><root/>',
+      '<!DOCTYPE root PUBLIC "-//X//DTD root//EN" "root.dtd" [<!ENTITY foo "bar">]><root>&foo;</root>',
+      '<!DOCTYPE root [<!ELEMENT root ANY><!ATTLIST root a CDATA #IMPLIED><!ENTITY % p "x"><!ENTITY foo "bar">]><root>&foo;</root>',
     ]) {
       test(`${label}: accepts ${JSON.stringify(text)}`, async () => {
         const { result } = await validate(text, schema);

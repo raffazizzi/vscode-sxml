@@ -244,31 +244,17 @@ function validateXml(
       }
     });
 
-    const entityRe = /^<!ENTITY\s+([^\s]+)\s+([""])(.*?)\2\s*>\s*/;
+    // Matches comments, PIs and parameter entities too, so that anything that
+    // looks like a declaration inside them is skipped.
+    const entityRe = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!ENTITY\s+(%\s+)?(\S+)\s+(["'])([\s\S]*?)\3\s*>/g;
 
     parser.on("doctype", (doctype: string) => {
-      // This is an extremely primitive way to handle ENTITY declarations in a
-      // DOCTYPE. It is unlikely to support any kind of complicated construct.
-      let cleaned = doctype
-        .replace(/^.*?\[/, "")
-        .replace(/].*?$/, "")
-        .replace(/<!--(?:.|\n|\r)*?-->/g, "")
-        .trim();
-
-      while (cleaned.length !== 0) {
-        const match = entityRe.exec(cleaned);
-        if (match !== null) {
-          const name = match[1];
-          const value = match[3];
-          cleaned = cleaned.slice(match[0].length);
-          if (parser.ENTITIES[name] !== undefined) {
-            throw new Error(`redefining entity: ${name}`);
-          }
+      // saxes doesn't read the DTD, so collect internal general entities here.
+      // Everything else in the DOCTYPE is legal XML that we don't use: ignore it.
+      for (const [, parameter, name, , value] of doctype.matchAll(entityRe)) {
+        // Per the XML spec, the first declaration of an entity is binding.
+        if (name && !parameter && parser.ENTITIES[name] === undefined) {
           parser.ENTITIES[name] = value;
-        }
-        else {
-          errorCount++;
-          throw new Error(`unexpected construct in DOCTYPE: ${doctype}`);
         }
       }
     });
