@@ -1,5 +1,5 @@
 import { ERR_SCH, ERR_VALID, ERR_WELLFORM, NO_ERR } from "../constants";
-import { SaxesParser } from "saxes";
+import { SaxesParser } from "@salve-iterum/saxes";
 import { Diagnostic, Range, window, workspace } from "vscode";
 import { Worker } from 'worker_threads';
 import { join, basename } from 'path';
@@ -9,7 +9,7 @@ import type { XMLDocumentManager } from "../core/XMLDocumentManager";
 import type { ValidationResult, TagInfo, XIncludeLocation, NodePath } from "../types";
 import type { DefaultNameResolver, Grammar } from "salve-annos";
 import type { Base } from "salve-annos/lib/salve/name_patterns";
-import type { SaxesAttributeNS, SaxesTag } from "saxes";
+import type { SaxesAttributeNS, SaxesError, SaxesTag } from "@salve-iterum/saxes";
 import { matchPath, parseXPath } from "../utils";
 
 // Some code in this file is derived from:
@@ -25,39 +25,17 @@ export async function validateDocument(manager: XMLDocumentManager, signal: Abor
   const parser = manager.parser;
   const nameResolver = manager.nameResolver;
 
-  
-  if (parser && nameResolver) {
-    if (grammar && docUri) {
-      // If the grammar is set, the other values are too.
-      return validateWithSchema(docUri.toString(), xmlSource, grammar, nameResolver, parser, signal)
-    } else {
-      try {
-        parser.write(xmlSource).close();
-        return {
-          errorType: "",
-          errorCount: 0,
-          diagnostics: []
-        }
-      } catch(err: unknown) {
-        const e = err as Error
-        const range = new Range(parser.line-1, 0, parser.line-1, parser.column);
-        const diagnostics = [new Diagnostic(range, e.message)];
-        return {
-          errorType: ERR_WELLFORM,
-          errorCount: 1,
-          diagnostics
-        }
-      }
-    }
+  if (parser && nameResolver && docUri) {
+    return validateXml(docUri.toString(), xmlSource, grammar, nameResolver, parser, signal);
   }
 }
 
-function validateWithSchema(
-  docUri: string, 
-  xmlSource: string, 
-  tree: Grammar, 
-  nameResolver: DefaultNameResolver, 
-  parser: SaxesParser, 
+function validateXml(
+  docUri: string,
+  xmlSource: string,
+  grammar: Grammar | undefined,
+  nameResolver: DefaultNameResolver,
+  parser: SaxesParser,
   signal: AbortSignal
 ): ValidationResult | void {
 
@@ -75,14 +53,14 @@ function validateWithSchema(
   let error = NO_ERR;
   let errorCount = 0;
   const diagnostics: Diagnostic[] = [];
-  const walker = tree.newWalker(nameResolver);
+  const walker = grammar?.newWalker(nameResolver);
   const includeLocationStack: XIncludeLocation[] = [];
   const nestedIncludeStack: string[] = [];
   // This variable tracks the total number of lines added by includes,
   // minus the lines taken up by the <xi:include> tags themselves.
   let lineAdjustment = 0;
 
-  function reportError(_lineNumber: number, _errorColumn: number, _startColumn: number, msg: string) {
+  function reportError(_lineNumber: number, _errorColumn: number, _startColumn: number, msg: string, precise = false) {
     const currentInclude = includeLocationStack.length > 0 ? includeLocationStack[includeLocationStack.length - 1] : null;
     let lineNumber = _lineNumber;
     let message = msg;
@@ -92,7 +70,7 @@ function validateWithSchema(
     if (currentInclude) {
       // Error is inside an included file. Point to the include tag in the parent document.
       lineNumber = currentInclude.line - 1; // Saxes line is 1-based.
-      let startColumn = 0;
+      startColumn = 0;
 
       // Update error message
       let xiURI = currentInclude.uri;
@@ -119,7 +97,7 @@ function validateWithSchema(
       // Error is in the main file. Adjust line number based on previous includes.
       lineNumber -= lineAdjustment;
       const document = workspace.textDocuments.find(doc => doc.uri.toString() === docUri.toString());
-      if (document) {
+      if (document && !precise) {
         const lineText = document.lineAt(lineNumber).text;
         let errorCol0 = errorColumn - 1; // Convert to 0-based
         errorCol0 = Math.min(errorCol0, lineText.length - 1); // Ensure within bounds
@@ -138,14 +116,14 @@ function validateWithSchema(
   }
 
   function fireEvent(name: string, args: string[], tagInfo?: TagInfo): void {
-    const ret = walker.fireEvent(name, args);
+    const ret = walker?.fireEvent(name, args);
     if (ret instanceof Array) {
       error = ERR_VALID;
       errorCount += ret.length;
 
       for (const err of ret) {
         let lineNumber = parser.line - 1; // Convert to 0-based line
-        let errorColumn = parser.column;
+        let errorColumn = parser.columnIndex;
         let startColumn = 0;
         let message = err.msg;
 
@@ -156,17 +134,17 @@ function validateWithSchema(
         }
 
         ({lineNumber, errorColumn, startColumn, message} = reportError(lineNumber, errorColumn, startColumn, message));
-    
+
         // Create range from the start of the tag to the error column
         let range = new Range(lineNumber, startColumn, lineNumber, errorColumn);
-    
+
         const names = err.getNames();
         const namesMsg = names.map((n: Base) => {
             const name = n.toJSON();
             let ns = name.ns ? `(${name.ns})` : "";
             return `"${name.name}" ${ns}`;
         }).join(" ");
-    
+
         diagnostics.push(new Diagnostic(range, `${message} — ${namesMsg}`));
       }
     }
@@ -181,7 +159,7 @@ function validateWithSchema(
       textBuf = "";
     }
   }
-  
+
   try {
     parser.on("processinginstruction", (pi) => {
       const getAttr = (name: string) => (pi.body.match(new RegExp(`${name}="([^"]*)"`)) || [])[1];
@@ -245,14 +223,14 @@ function validateWithSchema(
         name: node.name,
         hasContext: nsDefinitions.length !== 0,
         line: parser.line,
-        column: parser.column
+        column: parser.columnIndex
       });
     });
-  
+
     parser.on("text", (text: string) => {
       textBuf += text;
     });
-  
+
     parser.on("closetag", () => {
       flushTextBuf();
       const tagInfo = tagStack.pop();
@@ -265,37 +243,24 @@ function validateWithSchema(
         nameResolver.leaveContext();
       }
     });
-  
-    const entityRe = /^<!ENTITY\s+([^\s]+)\s+([""])(.*?)\2\s*>\s*/;
-  
+
+    // Matches comments, PIs and parameter entities too, so that anything that
+    // looks like a declaration inside them is skipped.
+    const entityRe = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!ENTITY\s+(%\s+)?(\S+)\s+(["'])([\s\S]*?)\3\s*>/g;
+
     parser.on("doctype", (doctype: string) => {
-      // This is an extremely primitive way to handle ENTITY declarations in a
-      // DOCTYPE. It is unlikely to support any kind of complicated construct.
-      let cleaned = doctype
-        .replace(/^.*?\[/, "")
-        .replace(/].*?$/, "")
-        .replace(/<!--(?:.|\n|\r)*?-->/g, "")
-        .trim();
-  
-      while (cleaned.length !== 0) {
-        const match = entityRe.exec(cleaned);
-        if (match !== null) {
-          const name = match[1];
-          const value = match[3];
-          cleaned = cleaned.slice(match[0].length);
-          if (parser.ENTITIES[name] !== undefined) {
-            throw new Error(`redefining entity: ${name}`);
-          }
+      // saxes doesn't read the DTD, so collect internal general entities here.
+      // Everything else in the DOCTYPE is legal XML that we don't use: ignore it.
+      for (const [, parameter, name, , value] of doctype.matchAll(entityRe)) {
+        // Per the XML spec, the first declaration of an entity is binding.
+        if (name && !parameter && parser.ENTITIES[name] === undefined) {
           parser.ENTITIES[name] = value;
-        }
-        else {
-          errorCount++;
-          throw new Error(`unexpected construct in DOCTYPE: ${doctype}`);
         }
       }
     });
-  
+
     parser.on("end", () => {
+      if (!walker) return;
       const result = walker.end();
       if (result !== false) {
         error = ERR_WELLFORM;
@@ -306,23 +271,28 @@ function validateWithSchema(
         }
       }
     });
-  
+
     parser.write(xmlSource).close();
   } catch(err) {
     // check if the validation has been aborted before reporting.
     if (signal.aborted) return;
-  
+
     errorCount++;
-    const e = err as Error
+    const e = err as SaxesError;
     let { message } = e;
     error = ERR_WELLFORM;
-    let lineNumber = parser.line - 1; // Convert to 0-based line
-    let errorColumn = parser.column;
-    let startColumn = 0;
-    ({lineNumber, errorColumn, startColumn, message} = reportError(lineNumber, errorColumn, startColumn, message));
+    // saxes errors carry their position (UTF-16 columns, like VS Code); errors
+    // thrown by our own handlers don't, so fall back to the parser's.
+    let lineNumber = (e.line ?? parser.line) - 1; // Convert to 0-based line
+    let errorColumn = e.columnIndex ?? parser.columnIndex;
+    // saxes reports entity errors just after the "&" that starts the reference,
+    // not where it noticed the problem (possibly many lines later).
+    const atAmp = e.code === "entity";
+    let startColumn = atAmp ? errorColumn - 1 : 0;
+    ({lineNumber, errorColumn, startColumn, message} = reportError(lineNumber, errorColumn, startColumn, message, atAmp));
     let range = new Range(lineNumber, startColumn, lineNumber, errorColumn);
     diagnostics.push(new Diagnostic(range, message));
-  } 
+  }
 
   return {
     errorType: error,
@@ -404,7 +374,7 @@ export async function validateWithSchematron(manager: XMLDocumentManager, signal
   });
 }
 
-async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, number, number, number] | null> {
+export async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, number, number, number] | null> {
   // gives the xpath expression, finds the line number using saxes parser
   const steps = parseXPath(xpath);
   const parser = new SaxesParser({ xmlns: true, position: true });
@@ -414,8 +384,9 @@ async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, n
 
   let currentTagName: string | null = null;
   let tagStartPos: { line: number; column: number } | null = null;
-  const attributePositions: {
-    [key: string]: { line: number; startCol: number; endCol: number };
+  // Attributes of the element being opened, by name as written; reset at each start tag.
+  let attributePositions: {
+    [key: string]: { startLine: number; startCol: number; endLine: number; endCol: number };
   } = {};
 
   return new Promise((resolve, reject) => {
@@ -423,8 +394,10 @@ async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, n
 
     parser.on("opentagstart", (tag) => {
       currentTagName = null;
-      // parser.column includes "<" + tag.name.length, so we subtract both.
-      tagStartPos = { line: parser.line - 1, column: parser.column - tag.name.length - 1};
+      attributePositions = {};
+      // parser.columnIndex (UTF-16, like VS Code) is just past the character
+      // that ends the name, so this lands on the first character of the name.
+      tagStartPos = { line: parser.line - 1, column: parser.columnIndex - tag.name.length - 1};
       siblingCountStack.push({});
     });
 
@@ -432,17 +405,20 @@ async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, n
       if (!attr.prefix && attr.local === "xmlns") return;
       const name =
         attr.prefix !== undefined && attr.prefix !== "" ? `${attr.prefix}:${attr.local}` : attr.local;
-      const nameLength = name.length;
-      // parser.column includes the equal, the _first_ quote and the attribute value.
-      const startCol = parser.column - nameLength - attr.value.length - 3;
-      const endCol = parser.column;
+      // Measure the attribute in the source: attr.value has entities expanded
+      // and whitespace normalized, and there may be spaces around "=".
+      const end = parser.position; // just past the closing quote
+      let i = xml.lastIndexOf(xml[end - 1], end - 2) - 1; // before the opening quote
+      while (/[\s=]/.test(xml[i])) i--;
+      const start = i + 1 - name.length;
+      const lines = xml.slice(start, end).split(/\r\n?|\n/);
+      const endLine = parser.line - 1;
+      const endCol = parser.columnIndex;
+      const startCol = lines.length === 1
+        ? endCol - (end - start)
+        : start - (Math.max(xml.lastIndexOf("\n", start - 1), xml.lastIndexOf("\r", start - 1)) + 1);
 
-      const key = `{${attr.uri || ""}}${attr.local}`;
-      attributePositions[key] = {
-        line: parser.line - 1,
-        startCol,
-        endCol,
-      };
+      attributePositions[name] = { startLine: endLine - (lines.length - 1), startCol, endLine, endCol };
     });
 
     parser.on("opentag", (tag: SaxesTag) => {
@@ -497,11 +473,13 @@ async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, n
         pathStack.length === steps.length - 1 &&
         matchPath(pathStack, steps.slice(0, -1))
       ) {
-        const attrKey = `{${lastStep.name.namespace}}${lastStep.name.local}`;
-        const pos = attributePositions[attrKey];
+        // Namespaces are only resolved once the start tag is complete.
+        const attr = Object.values(tag.attributes as Record<string, SaxesAttributeNS>)
+          .find(a => (a.uri ?? "") === lastStep.name.namespace && a.local === lastStep.name.local);
+        const pos = attr && attributePositions[attr.name];
         if (pos) {
           found = true;
-          resolve([pos.line, pos.startCol, pos.line, pos.endCol]);
+          resolve([pos.startLine, pos.startCol, pos.endLine, pos.endCol]);
         }
       }
     });

@@ -6,7 +6,7 @@ import type { XMLDocumentManager } from "../core/XMLDocumentManager";
 import type { NSDef } from "../types";
 import type { EnterStartTagEvent } from "salve-annos";
 import type { Ref } from "salve-annos/lib/salve/patterns";
-import type { SaxesTag, SaxesAttributeNS, SaxesAttributePlain } from "saxes";
+import type { SaxesTag, SaxesAttributeNS, SaxesAttributePlain } from "@salve-iterum/saxes";
 import type {TextDocument, Position, CancellationToken, CompletionContext, CompletionItemProvider} from "vscode";
 
 export class SalveCompletionProvider implements CompletionItemProvider {

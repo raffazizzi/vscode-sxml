@@ -1,7 +1,7 @@
 import { locateSchema, locateSchematron } from "../services/locate";
 import { resolveXIncludes } from "../services/xinclude";
 import { convertRNGToPattern, DefaultNameResolver } from "salve-annos";
-import { SaxesParser } from "saxes";
+import { SaxesParser } from "@salve-iterum/saxes";
 import { window } from "vscode";
 
 import type { StoredGrammar, StoredSchematron } from "../types";
@@ -35,7 +35,7 @@ export class XMLDocumentManager {
     }
   }
 
-  public async getGrammar(): Promise<Grammar | void> {
+  public async getGrammar(): Promise<Grammar | undefined> {
     // Call this method at instantiation and on document change.
 
     if (!this.document) return;
@@ -60,7 +60,7 @@ export class XMLDocumentManager {
     }
   }
 
-  public getCachedGrammar(): Grammar | void {
+  public getCachedGrammar(): Grammar | undefined {
     return this.storedGrammar.grammar;
   }
 
