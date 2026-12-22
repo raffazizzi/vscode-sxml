@@ -30,9 +30,10 @@ export default class ElementSelectionRangeProvider implements SelectionRangeProv
     const elements = this.elementsFor(document);
     return positions.map((position) => {
       const offset = document.offsetAt(position);
-      // Elements around the cursor, innermost first.
+      // Elements around the cursor, innermost first. The end is exclusive: between two
+      // siblings both would match, and neither can be the other's parent.
       const chain = elements.filter(
-        (e) => e.openStart <= offset && offset <= e.closeEnd,
+        (e) => e.openStart <= offset && offset < e.closeEnd,
       );
       // Build from the outermost element inward, so each parent is the next level up.
       let range: SelectionRange | undefined;

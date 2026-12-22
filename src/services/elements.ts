@@ -9,7 +9,8 @@ export interface ElementRange {
   selfClosing: boolean;
 }
 
-// Every element in the text, innermost first. Returns [] if the text is not well formed.
+// Elements in the text, innermost first. If the text is not well formed, returns only
+// those that closed before the first error: after it, tags can't be paired reliably.
 export function parseElements(text: string): ElementRange[] {
   const parser = new SaxesParser({ position: true });
   const stack: { name: string; openStart: number; openEnd: number }[] = [];
@@ -36,13 +37,21 @@ export function parseElements(text: string): ElementRange[] {
     }
     const closeEnd = parser.position;
     const closeStart = text.lastIndexOf("</", closeEnd - 1);
+    // saxes reports a mismatched end tag only after closing the element with it.
+    if (text.slice(closeStart + 2, closeEnd - 1).trimEnd() !== open.name) return;
     elements.push({ ...open, closeStart, closeEnd, selfClosing: false });
+  });
+
+  // saxes doesn't read the DTD, so entities declared there look undefined. They
+  // don't affect the tags, so carry on.
+  parser.on("error", (err) => {
+    if (!err.message.endsWith("undefined entity.")) throw err;
   });
 
   try {
     parser.write(text).close();
   } catch {
-    return [];
+    // Not well formed: keep what closed before the error.
   }
   return elements;
 }

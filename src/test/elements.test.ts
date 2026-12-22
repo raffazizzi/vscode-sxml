@@ -1,4 +1,7 @@
 import * as assert from "assert";
+import { Position, workspace } from "vscode";
+import type { SelectionRange } from "vscode";
+import ElementSelectionRangeProvider from "../services/elementSelection";
 import { parseElements, findEnclosing, findParent } from "../services/elements";
 
 suite("parseElements", () => {
@@ -31,6 +34,29 @@ suite("parseElements", () => {
 
   test("returns nothing for malformed XML", () => {
     assert.deepStrictEqual(parseElements("<a></b>"), []);
+  });
+
+  const names = (text: string) => parseElements(text).map((e) => e.name);
+
+  test("tolerates entities declared in the DOCTYPE", () => {
+    const text = '<!DOCTYPE a [<!ENTITY foo "f">]><a>&foo;<b>x</b></a>';
+    assert.deepStrictEqual(names(text), ["b", "a"]);
+    const b = parseElements(text)[0]!;
+    assert.strictEqual(text.slice(b.openStart, b.closeEnd), "<b>x</b>");
+  });
+
+  test("keeps elements that closed before an error", () => {
+    assert.deepStrictEqual(names("<a><b>x</b><c></a>"), ["b"]);
+    assert.deepStrictEqual(names("<a><b>x</b ><c"), ["b"]);
+  });
+
+  test("does not pair an element with another's end tag", () => {
+    assert.deepStrictEqual(names("<a><b>x</bc></a>"), []);
+  });
+
+  test("does not pair tags across a stray '&'", () => {
+    // saxes reads "& r</b><b>x;" as one entity reference.
+    assert.deepStrictEqual(names("<a><b>q & r</b><b>x; y</b></a>"), []);
   });
 });
 
@@ -86,5 +112,37 @@ suite("findParent", () => {
     const els = parseElements(t);
     const at = t.indexOf("<br/>") + 1;
     assert.strictEqual(findParent(els, at, at)?.name, "br");
+  });
+});
+
+suite("ElementSelectionRangeProvider", () => {
+  async function rangesAt(text: string, offset: number) {
+    const doc = await workspace.openTextDocument({
+      language: "xml",
+      content: text,
+    });
+    const provider = new ElementSelectionRangeProvider();
+    const out: string[] = [];
+    let range: SelectionRange | undefined = provider.provideSelectionRanges(
+      doc,
+      [new Position(0, offset)],
+    )[0];
+    for (; range; range = range.parent) out.push(doc.getText(range.range));
+    return out;
+  }
+
+  test("expands from the innermost element outward", async () => {
+    assert.deepStrictEqual(await rangesAt("<a><b>x</b></a>", 6), [
+      "<b>x</b>",
+      "<a><b>x</b></a>",
+    ]);
+  });
+
+  test("works between adjacent siblings", async () => {
+    const text = "<a><b>x</b><c>y</c></a>";
+    assert.deepStrictEqual(await rangesAt(text, text.indexOf("<c>")), [
+      "<c>y</c>",
+      text,
+    ]);
   });
 });
