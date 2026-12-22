@@ -131,7 +131,12 @@ async function validate(document: TextDocument) {
           );
 
           window.setStatusBarMessage(`${newMsg} Found ${totalErrors} errors.`);
-        } else if (validationResult) {
+        } else if (validationResult && !controller.signal.aborted) {
+          // No result means that Schematron failed, so don't imply that it passed.
+          if (!schValidationResult && validationResult.errorType !== ERR_WELLFORM) {
+            if (icon === "check") icon = "warning";
+            tail = `${tail ? `${tail}. ` : ""}Schematron could not run`;
+          }
           window.setStatusBarMessage(makeStatusMsg(msg, icon, false, tail));
         }
       }
