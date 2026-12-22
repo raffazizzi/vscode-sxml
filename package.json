@@ -170,6 +170,6 @@
 	},
 	"overrides": {
 		"diff": "^9.0.0",
-		"serialize-javascript": "^7.1.2"
+		"serialize-javascript": "^7.1.5"
 	}
 }
