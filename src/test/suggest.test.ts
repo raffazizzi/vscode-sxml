@@ -1,0 +1,66 @@
+import * as assert from "assert";
+import * as path from "path";
+import { Uri, workspace } from "vscode";
+import { XMLDocumentManager } from "../core/XMLDocumentManager";
+import { SalveCompletionProvider } from "../services/suggest";
+
+suite("getElementTagsAt", () => {
+  const schema = Uri.file(
+    path.join(__dirname, "../../src/test/fixtures/namespaces.rng"),
+  );
+  const pi = `<?xml-model href="${schema}" schematypens="http://relaxng.org/ns/structure/1.0"?>\n`;
+
+  // "|" marks the position.
+  async function tagsAt(marked: string) {
+    const offset = pi.length + marked.indexOf("|");
+    const doc = await workspace.openTextDocument({
+      language: "xml",
+      content: pi + marked.replace("|", ""),
+    });
+    const manager = new XMLDocumentManager();
+    await manager.updateDocument(doc);
+    const provider = new SalveCompletionProvider(async () => manager);
+    return (
+      await provider.getElementTagsAt(doc, doc.positionAt(offset))
+    ).sort();
+  }
+
+  test("declares a namespace that is not in scope, for every element in it", async () => {
+    assert.deepStrictEqual(await tagsAt('<root xmlns="urn:main">|x</root>'), [
+      'math xmlns="urn:math"',
+      'mi xmlns="urn:math"',
+      "p",
+      'plain xmlns=""',
+    ]);
+  });
+
+  test("uses a prefix that is in scope", async () => {
+    assert.deepStrictEqual(
+      await tagsAt('<root xmlns="urn:main" xmlns:m="urn:math">|x</root>'),
+      ["m:math", "m:mi", "p", 'plain xmlns=""'],
+    );
+  });
+
+  test("ignores a prefix declared on a sibling", async () => {
+    assert.deepStrictEqual(
+      await tagsAt(
+        '<root xmlns="urn:main"><m:mi xmlns:m="urn:math">y</m:mi>|x</root>',
+      ),
+      ['math xmlns="urn:math"', 'mi xmlns="urn:math"', "p", 'plain xmlns=""'],
+    );
+  });
+
+  test("keeps the parent's prefix", async () => {
+    assert.deepStrictEqual(
+      await tagsAt('<t:root xmlns:t="urn:main">|x</t:root>'),
+      ['math xmlns="urn:math"', 'mi xmlns="urn:math"', "plain", "t:p"],
+    );
+  });
+
+  test("redeclares an outer default namespace that is shadowed", async () => {
+    assert.deepStrictEqual(
+      await tagsAt('<root xmlns="urn:main"><math xmlns="urn:math">|x</math></root>'),
+      ["math", "mi", 'p xmlns="urn:main"', 'plain xmlns=""'],
+    );
+  });
+});

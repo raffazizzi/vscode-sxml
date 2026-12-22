@@ -1,7 +1,7 @@
 import { XMLname } from "./constants";
 import { commands, Range, Selection, SnippetString, window } from "vscode";
 import { Formatter, FormatterError } from "tei-xml-fmt";
-import { parseElements, findEnclosing, findParent } from "./services/elements";
+import { parseElements, findEnclosing, splitTags } from "./services/elements";
 import type { Position, TextDocument, TextEditor } from "vscode";
 
 export const suggestAttValue = commands.registerTextEditorCommand(
@@ -27,25 +27,25 @@ export const translateCursor = commands.registerTextEditorCommand(
   },
 );
 
-type ElementNameProvider = (
+type ElementTagProvider = (
   document: TextDocument,
   position: Position,
 ) => Promise<string[]>;
 
-let elementNameProvider: ElementNameProvider | undefined;
+let elementTagProvider: ElementTagProvider | undefined;
 
-export function setElementNameProvider(provider: ElementNameProvider) {
-  elementNameProvider = provider;
+export function setElementTagProvider(provider: ElementTagProvider) {
+  elementTagProvider = provider;
 }
 
-async function askForElementName(
+async function askForElementTag(
   textEditor: TextEditor,
 ): Promise<string | undefined> {
   const OTHER = "Other...";
   let names: string[] = [];
   try {
     names =
-      (await elementNameProvider?.(
+      (await elementTagProvider?.(
         textEditor.document,
         textEditor.selection.start,
       )) ?? [];
@@ -78,9 +78,11 @@ export const wrapWithEl = commands.registerTextEditorCommand(
   async (textEditor) => {
     const selection = textEditor?.selection;
     if (!selection) return;
-    const t = await askForElementName(textEditor);
+    const t = await askForElementTag(textEditor);
     if (t) {
-      const wrapped = `<${t}>${textEditor.document.getText(selection)}</${t}>`;
+      // t may carry an xmlns declaration, which belongs in the start tag only.
+      const name = t.split(" ")[0];
+      const wrapped = `<${t}>${textEditor.document.getText(selection)}</${name}>`;
       textEditor.edit((editBuilder) => {
         editBuilder.replace(selection, wrapped);
       });
@@ -115,12 +117,8 @@ export const splitElement = commands.registerTextEditorCommand(
   (editor) => {
     const doc = editor.document;
     const pos = editor.selection.active;
-    const offset = doc.offsetAt(pos);
-    const el = findEnclosing(parseElements(doc.getText()), offset);
-    // Only split in the content, not in a tag, and never a self closing element.
-    if (!el || el.selfClosing) return;
-    if (offset < el.openEnd || offset > el.closeStart) return;
-    editor.edit((b) => b.insert(pos, `</${el.name}><${el.name}>`));
+    const tags = splitTags(doc.getText(), doc.offsetAt(pos));
+    if (tags) editor.edit((b) => b.insert(pos, tags));
   },
 );
 

@@ -5,7 +5,7 @@ import {
   deleteTag,
   splitElement,
   insertForeign,
-  setElementNameProvider,
+  setElementTagProvider,
 } from "./commands";
 import { ERR_SCHEMA, ERR_VALID, ERR_WELLFORM } from "./constants";
 import { XMLDocumentManager } from "./core/XMLDocumentManager";
@@ -211,8 +211,8 @@ export function activate(context: ExtensionContext) {
 
   // COMPLETIONS PROVIDER
   const completionProvider = new SalveCompletionProvider(getManager);
-  setElementNameProvider((document, position) =>
-    completionProvider.getElementNamesAt(document, position),
+  setElementTagProvider((document, position) =>
+    completionProvider.getElementTagsAt(document, position),
   );
   languages.registerCompletionItemProvider(
     supportedLangs,

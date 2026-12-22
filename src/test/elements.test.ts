@@ -2,7 +2,12 @@ import * as assert from "assert";
 import { Position, workspace } from "vscode";
 import type { SelectionRange } from "vscode";
 import ElementSelectionRangeProvider from "../services/elementSelection";
-import { parseElements, findEnclosing, findParent } from "../services/elements";
+import {
+  parseElements,
+  findEnclosing,
+  findParent,
+  splitTags,
+} from "../services/elements";
 
 suite("parseElements", () => {
   test("reports offsets for a nested element", () => {
@@ -80,6 +85,44 @@ suite("findEnclosing", () => {
 
   test("cursor outside every element finds nothing", () => {
     assert.strictEqual(findEnclosing(elements, text.length), undefined);
+  });
+});
+
+suite("splitTags", () => {
+  // "|" marks the cursor.
+  const split = (marked: string) =>
+    splitTags(marked.replace("|", ""), marked.indexOf("|"));
+
+  test("splits an element in its content", () => {
+    assert.strictEqual(split("<a><b>x|y</b></a>"), "</b><b>");
+    assert.strictEqual(split("<a><b>|xy</b></a>"), "</b><b>");
+    assert.strictEqual(split("<a><b>x&amp;|y</b></a>"), "</b><b>");
+  });
+
+  test("repeats namespace declarations but not other attributes", () => {
+    assert.strictEqual(
+      split('<a><m:b xml:id="i" xmlns:m="urn:m?a&amp;b" n="1">x|y</m:b></a>'),
+      '</m:b><m:b xmlns:m="urn:m?a&amp;b">',
+    );
+  });
+
+  test("still splits when there is an error later on", () => {
+    assert.strictEqual(split("<a><b>x|y</b><c></a>"), "</b><b>");
+  });
+
+  test("refuses where splitting would break the document", () => {
+    for (const marked of [
+      "<a>x|y</a>", // root
+      "<a>x<b/>|y</a>",
+      "<a><b>x</b|></a>", // tag
+      "<a><b><!-- x|y --></b></a>",
+      "<a><b><![CDATA[x|y]]></b></a>",
+      "<a><b><?p x|y?></b></a>",
+      "<a><b>&am|p;</b></a>",
+      "<a><b>&|amp;</b></a>",
+    ]) {
+      assert.strictEqual(split(marked), undefined, marked);
+    }
   });
 });
 

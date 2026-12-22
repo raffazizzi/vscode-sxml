@@ -1,0 +1,16 @@
+<grammar xmlns="http://relaxng.org/ns/structure/1.0" ns="urn:main">
+  <start>
+    <element name="root"><ref name="content"/></element>
+  </start>
+  <define name="content">
+    <zeroOrMore>
+      <choice>
+        <text/>
+        <element name="p"><ref name="content"/></element>
+        <element name="math" ns="urn:math"><ref name="content"/></element>
+        <element name="mi" ns="urn:math"><text/></element>
+        <element name="plain" ns=""><text/></element>
+      </choice>
+    </zeroOrMore>
+  </define>
+</grammar>

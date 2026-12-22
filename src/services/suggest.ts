@@ -81,10 +81,11 @@ export class SalveCompletionProvider implements CompletionItemProvider {
   }
 
   /**
-   * Names of the elements the schema allows at the given position.
+   * Elements the schema allows at the given position, as the contents of a start tag:
+   * the name, plus an xmlns declaration if its namespace needs one.
    * Used by the wrap command. Simulates typing "<" at that position.
    */
-  public async getElementNamesAt(
+  public async getElementTagsAt(
     document: TextDocument,
     position: Position,
   ): Promise<string[]> {
@@ -96,15 +97,11 @@ export class SalveCompletionProvider implements CompletionItemProvider {
       CompletionRequest.TAG,
       offset,
     );
-    const names = items
-      .map(
-        (i) =>
-          (typeof i.label === "string" ? i.label : i.label.label).split(
-            " ",
-          )[0] ?? "",
-      )
-      .filter((n) => n);
-    return Array.from(new Set(names));
+    // insertText is `name xmlns="...">...`; the root suggestion only has a label.
+    const tags = items.map(
+      (i) => String(i.insertText ?? i.label).split(">")[0]!,
+    );
+    return Array.from(new Set(tags));
   }
 
   /**
@@ -179,28 +176,30 @@ export class SalveCompletionProvider implements CompletionItemProvider {
             }
           }
         }
+        // Namespace prefixes usable at the cursor; inner declarations win.
+        const inScope: Record<string, string> = Object.assign(
+          {},
+          ...elementStack.map((e) => e.ns),
+          node.ns,
+        );
         els.forEach((entry) => {
           if (entry.name === "enterStartTag") {
             const tag = entry.namePattern.toJSON();
+            const uri = tag.ns ?? "";
             let prefix = "";
             let xmlns = "";
             let diffNs = "";
-            if (tag.ns) {
-              const ns = nsDefinitions.filter((ns) => ns.value === tag.ns)[0];
-              if (ns) {
-                // Only show ns if different from parent.
-                if (tag.ns !== node.uri) {
-                  diffNs = ` ${tag.ns}`;
-                  prefix = `${ns.prefix}:`;
-                }
-              } else {
-                nsDefinitions.push({
-                  prefix: "",
-                  value: tag.ns,
-                  generated: true,
-                });
-                diffNs = ` ${tag.ns}`;
-                xmlns = ` xmlns="${tag.ns}"`;
+            if (uri === node.uri) {
+              // Same namespace as the parent: write it the same way.
+              if (node.prefix) prefix = `${node.prefix}:`;
+            } else {
+              diffNs = uri && ` ${uri}`;
+              if ((inScope[""] ?? "") !== uri) {
+                const declared = Object.keys(inScope).find(
+                  (p) => p && inScope[p] === uri,
+                );
+                if (declared) prefix = `${declared}:`;
+                else xmlns = ` xmlns="${uri}"`;
               }
             }
             const ci = new CompletionItem(`${prefix}${tag.name}${diffNs}`, 24);
