@@ -1,5 +1,5 @@
 import { XMLname } from "./constants";
-import { commands, Range, Selection, SnippetString, window } from "vscode";
+import { commands, Range, Selection, window } from "vscode";
 import { Formatter, FormatterError } from "tei-xml-fmt";
 import { parseElements, findEnclosing, splitTags } from "./services/elements";
 import type { Position, TextDocument, TextEditor } from "vscode";
@@ -83,9 +83,14 @@ export const wrapWithEl = commands.registerTextEditorCommand(
       // t may carry an xmlns declaration, which belongs in the start tag only.
       const name = t.split(" ")[0];
       const wrapped = `<${t}>${textEditor.document.getText(selection)}</${name}>`;
-      textEditor.edit((editBuilder) => {
+      await textEditor.edit((editBuilder) => {
         editBuilder.replace(selection, wrapped);
       });
+      if (selection.isEmpty) {
+        // Nothing to wrap: put the cursor between the new tags.
+        const inside = selection.start.translate(0, `<${t}>`.length);
+        textEditor.selection = new Selection(inside, inside);
+      }
     }
   },
 );
@@ -119,14 +124,5 @@ export const splitElement = commands.registerTextEditorCommand(
     const pos = editor.selection.active;
     const tags = splitTags(doc.getText(), doc.offsetAt(pos));
     if (tags) editor.edit((b) => b.insert(pos, tags));
-  },
-);
-
-export const insertForeign = commands.registerTextEditorCommand(
-  "sxml.insertForeign",
-  (editor) => {
-    editor.insertSnippet(
-      new SnippetString("<foreign>${0:$TM_SELECTED_TEXT}</foreign>"),
-    );
   },
 );

@@ -4,7 +4,6 @@ import {
   wrapWithEl,
   deleteTag,
   splitElement,
-  insertForeign,
   setElementTagProvider,
 } from "./commands";
 import { ERR_SCHEMA, ERR_VALID, ERR_WELLFORM } from "./constants";
@@ -275,7 +274,6 @@ export function activate(context: ExtensionContext) {
     wrapWithEl,
     deleteTag,
     splitElement,
-    insertForeign,
   );
   // Kick off on activation.
   commands.executeCommand("sxml.validate");

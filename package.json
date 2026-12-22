@@ -50,7 +50,7 @@
 			},
 			{
 				"command": "sxml.wrapWithEl",
-				"title": "Wrap selection with element",
+				"title": "Wrap selection with element or insert element",
 				"category": "Scholarly XML"
 			},
 			{
@@ -62,11 +62,6 @@
 				"command": "sxml.splitElement",
 				"title": "Split current element at cursor position",
 				"category": "Scholarly XML"
-			},
-			{
-				"command": "sxml.insertForeign",
-				"title": "Insert foreign",
-				"category": "Scholarly XML"
 			}
 		],
 		"keybindings": [
@@ -77,32 +72,14 @@
 				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
 			},
 			{
-				"key": "cmd+e",
-				"command": "sxml.wrapWithEl",
-				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
-			},
-			{
 				"key": "ctrl+alt+x",
 				"mac": "cmd+alt+x",
 				"command": "sxml.deleteTag",
 				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
 			},
 			{
-				"key": "ctrl+alt+e",
-				"mac": "ctrl+cmd+e",
-				"command": "editor.action.smartSelect.expand",
-				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
-			},
-			{
 				"key": "ctrl+alt+d",
-				"mac": "cmd+shift+d",
 				"command": "sxml.splitElement",
-				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
-			},
-			{
-				"key": "ctrl+shift+f",
-				"mac": "cmd+shift+f",
-				"command": "sxml.insertForeign",
 				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
 			}
 		],
@@ -117,7 +94,8 @@
 						},
 						"default": [
 							"xml",
-							"pretext"
+							"pretext",
+							"odd"
 						],
 						"description": "Specify any additional languages on which Scholarly XML should activate."
 					},
