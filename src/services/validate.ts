@@ -287,7 +287,7 @@ function validateXml(
     let errorColumn = e.columnIndex ?? parser.columnIndex;
     // saxes reports entity errors just after the "&" that starts the reference,
     // not where it noticed the problem (possibly many lines later).
-    const atAmp = e.columnIndex !== undefined && message.includes("entity");
+    const atAmp = e.code === "entity";
     let startColumn = atAmp ? errorColumn - 1 : 0;
     ({lineNumber, errorColumn, startColumn, message} = reportError(lineNumber, errorColumn, startColumn, message, atAmp));
     let range = new Range(lineNumber, startColumn, lineNumber, errorColumn);

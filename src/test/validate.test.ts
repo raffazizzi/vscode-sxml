@@ -110,6 +110,13 @@ suite("Entity error locations", () => {
     assert.strictEqual(result.diagnostics[0].range.end.character, start.character + "</x>".length);
   });
 
+  test("an unclosed tag named entity is not taken for an entity error", async () => {
+    const text = "<entity>text";
+    const { result, document } = await validate(text, false);
+    const { start, end } = result.diagnostics[0].range;
+    assert.deepStrictEqual([start, end], [document.positionAt(0), document.positionAt(text.length)]);
+  });
+
   test("a schema error after emoji covers the tag", async () => {
     const text = "<addressBook><!--😀😀--><bogus/></addressBook>";
     const { result, document } = await validate(text, false, addressBook);
