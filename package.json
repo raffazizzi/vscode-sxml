@@ -54,12 +54,17 @@
 			},
 			{
 				"command": "sxml.wrapWithEl",
-				"title": "Wrap selection with element",
+				"title": "Wrap selection with element or insert element",
 				"category": "Scholarly XML"
 			},
 			{
 				"command": "sxml.deleteTag",
 				"title": "Delete tag around current node",
+				"category": "Scholarly XML"
+			},
+			{
+				"command": "sxml.splitElement",
+				"title": "Split current element at cursor position",
 				"category": "Scholarly XML"
 			}
 		],
@@ -71,14 +76,14 @@
 				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
 			},
 			{
-				"key": "cmd+e",
-				"command": "sxml.wrapWithEl",
-				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
-			},
-			{
 				"key": "ctrl+alt+x",
 				"mac": "cmd+alt+x",
 				"command": "sxml.deleteTag",
+				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
+			},
+			{
+				"key": "ctrl+alt+d",
+				"command": "sxml.splitElement",
 				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
 			}
 		],
@@ -93,7 +98,8 @@
 						},
 						"default": [
 							"xml",
-							"pretext"
+							"pretext",
+							"odd"
 						],
 						"description": "Specify any additional languages on which Scholarly XML should activate."
 					},
@@ -176,13 +182,13 @@
 		"webpack-cli": "^7.2.3"
 	},
 	"dependencies": {
+		"@salve-iterum/saxes": "^6.2.0",
 		"node-xsl-schematron": "^1.1.0",
-		"salve-annos": "^1.2.5",
-		"saxes": "^6.0.0",
-		"tei-xml-fmt": "^1.0.4"
+		"salve-annos": "^1.3.1",
+		"tei-xml-fmt": "^1.1.0"
 	},
 	"overrides": {
 		"diff": "^9.0.0",
-		"serialize-javascript": "^7.1.2"
+		"serialize-javascript": "^7.1.5"
 	}
 }

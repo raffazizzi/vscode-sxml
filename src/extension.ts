@@ -3,6 +3,8 @@ import {
   translateCursor,
   wrapWithEl,
   deleteTag,
+  splitElement,
+  setElementTagProvider,
 } from "./commands";
 import {
   ERR_SCHEMA,
@@ -13,6 +15,7 @@ import {
 import { XMLDocumentManager } from "./core/XMLDocumentManager";
 import { validateDocument, validateWithSchematron } from "./services/validate";
 import { commands, languages, window, workspace } from "vscode";
+import ElementSelectionRangeProvider from "./services/elementSelection";
 
 import type {
   DiagnosticCollection,
@@ -134,7 +137,12 @@ async function validate(document: TextDocument) {
           );
 
           window.setStatusBarMessage(`${newMsg} Found ${totalErrors} errors.`);
-        } else if (validationResult) {
+        } else if (validationResult && !controller.signal.aborted) {
+          // No result means that Schematron failed, so don't imply that it passed.
+          if (!schValidationResult && validationResult.errorType !== ERR_WELLFORM) {
+            if (icon === "check") icon = "warning";
+            tail = `${tail ? `${tail}. ` : ""}Schematron could not run`;
+          }
           window.setStatusBarMessage(makeStatusMsg(msg, icon, false, tail));
         }
       }
@@ -200,14 +208,24 @@ export function activate(context: ExtensionContext) {
     new AutoRenameProvider(),
   );
 
+  const selectionProvider = new ElementSelectionRangeProvider();
+  const selectionRegister = languages.registerSelectionRangeProvider(
+    selector,
+    selectionProvider,
+  );
+
   // DIAGNOSTICS
   diagnosticCollection = languages.createDiagnosticCollection("xml-validation");
   context.subscriptions.push(diagnosticCollection);
 
   // COMPLETIONS PROVIDER
+  const completionProvider = new SalveCompletionProvider(getManager);
+  setElementTagProvider((document, position) =>
+    completionProvider.getElementTagsAt(document, position),
+  );
   languages.registerCompletionItemProvider(
     supportedLangs,
-    new SalveCompletionProvider(getManager),
+    completionProvider,
     "<",
     " ",
     '"',
@@ -238,7 +256,8 @@ export function activate(context: ExtensionContext) {
   });
 
   // Clear status after closing file.
-  workspace.onDidCloseTextDocument(() => {
+  workspace.onDidCloseTextDocument((document) => {
+    selectionProvider.clear(document);
     window.setStatusBarMessage("");
   });
 
@@ -258,11 +277,13 @@ export function activate(context: ExtensionContext) {
   context.subscriptions.push(
     formatRegister,
     rename,
+    selectionRegister,
     validateCommand,
     suggestAttValue,
     translateCursor,
     wrapWithEl,
     deleteTag,
+    splitElement,
   );
   // Kick off on activation.
   commands.executeCommand("sxml.validate");

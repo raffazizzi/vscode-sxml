@@ -67,6 +67,28 @@ suite("Scholarly XML Test Suite", async () => {
 			assert.ok(d.length > 0);
 		});
 	}).timeout(30000);
+
+	test("Status bar says so when Schematron could not run", async () => {
+		const messages: string[] = [];
+		const original = vscode.window.setStatusBarMessage;
+		(vscode.window as any).setStatusBarMessage = (msg: string) => { messages.push(msg); };
+		try {
+			const document = await vscode.workspace.openTextDocument({
+				language: "xml",
+				content: `<?xml-model href="file:///does-not-exist.sch" schematypens="http://purl.oclc.org/dsdl/schematron"?>\n<root/>`,
+			});
+			await vscode.window.showTextDocument(document);
+			await vscode.commands.executeCommand("sxml.validate");
+
+			const deadline = Date.now() + 10000;
+			while (Date.now() < deadline && !messages.some(m => m.includes("could not run"))) {
+				await sleep(100);
+			}
+			assert.strictEqual(messages[messages.length - 1], "$(warning) XML is valid. Schematron could not run");
+		} finally {
+			(vscode.window as any).setStatusBarMessage = original;
+		}
+	}).timeout(15000);
 });
 
 function sleep(ms: number): Promise<void> {

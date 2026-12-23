@@ -1,9 +1,9 @@
 import { XINCLUDE_LOCAL, XINCLUDE_NS } from "../constants";
-import { normalizeSchemaUrl } from "../utils";
-import { SaxesParser } from "saxes";
-import { Uri, window, workspace } from "vscode";
+import { normalizeSchemaUrl, readText } from "../utils";
+import { SaxesParser } from "@salve-iterum/saxes";
+import { window, workspace } from "vscode";
 
-import type { SaxesAttributeNS, SaxesTag } from "saxes";
+import type { SaxesAttributeNS, SaxesTag } from "@salve-iterum/saxes";
 
 export async function resolveXIncludes(xmlSource: string, depth = 0): Promise<string> {
   const resolverParser = new SaxesParser({ xmlns: true, position: true });
@@ -75,30 +75,9 @@ export async function resolveXIncludes(xmlSource: string, depth = 0): Promise<st
           const handleErr = (err: Error) => {
             return `<?xml-xi-error err="${err}" parent-start="${resolverParser.position}" parent-col="${col}"?>`;
           }
-          let includedContentPromise: Promise<string>;
-          if (hrefURL.startsWith("http")) {
-            // If the href is a URL, we fetch the content.
-            includedContentPromise = fetch(hrefURL)
-              .then(response => {
-                if (!response.ok) {
-                  throw new Error(`Failed to fetch ${hrefURL}: ${response.statusText}`);
-                }
-                return response.text();
-              })
-              .then(async (doc) => {
-                const text = doc.replace(/^\s*<\?xml.*?\?>\s*/, "");                
-                return await resolveXIncludes(text, depth + 1);
-              })
-              .then(makePI).catch(handleErr)
-          } else {
-            includedContentPromise = (workspace.openTextDocument(Uri.parse(hrefURL))
-              .then(async (doc) => {
-                const text = doc.getText().replace(/^\s*<\?xml.*?\?>\s*/, "");
-                return await resolveXIncludes(text, depth + 1);
-              })
-              .then(makePI) as Promise<string>).catch(handleErr);
-          }
-          outputParts.push(includedContentPromise);
+          outputParts.push(readText(hrefURL)
+            .then((doc) => resolveXIncludes(doc.replace(/^\s*<\?xml.*?\?>\s*/, ""), depth + 1))
+            .then(makePI).catch(handleErr));
         }
 
         
