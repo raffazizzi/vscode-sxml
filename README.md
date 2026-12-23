@@ -21,6 +21,7 @@ In 2024, this extension was awarded the [Rahtz Prize for TEI Ingenuity](https://
 * [Shortcuts](#editing-shortcuts) to wrap, split, and select elements, and to delete tags.
 * Renames start and end tags together.
 * Formats XML documents (alpha).
+* Runs in the browser with [VS Code for the Web](#vs-code-for-the-web).
 * Partial XInclude support (configurable): only `<xi:include href="URL_TO_XML">` is supported. More support is scheduled for future releases.
 
 ## Usage
@@ -116,6 +117,10 @@ When you edit the name in a start or end tag, the matching tag changes with it. 
 ### Format XML document (alpha)
 
 Scholarly XML includes an [XML formatter](https://www.npmjs.com/package/tei-xml-fmt) to pretty-print your documents. You can access it by using VS Code's [Format Document](https://code.visualstudio.com/docs/editing/codebasics#_formatting) command.
+
+### VS Code for the Web
+
+Scholarly XML also works in the browser, on [vscode.dev](https://vscode.dev) and [github.dev](https://github.dev). NB: Schemas linked by URL must use HTTPS, and their server must allow requests from other sites (CORS), as the TEI's does.
 
 ## Settings
 

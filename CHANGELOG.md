@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support for VS Code for the Web (vscode.dev and github.dev).
+- Start and end tags are renamed together.
+- Commands and shortcuts to delete the tag around the cursor and to split the current element.
+- Expand Selection now selects parent elements.
+- The wrap command suggests the elements the schema allows, and inserts an empty element when nothing is selected.
+
+### Changed
+
+- ODD files are now checked by default.
+- The wrap shortcut is only active in XML, ODD, and PreTeXt files.
+- Updated dependencies, including security fixes and stricter validation of xs:anyURI.
+
+### Fixed
+
+- Documents with an external DTD or other DOCTYPE declarations are no longer reported as not well-formed.
+- Entity errors are now reported at the `&` that starts the reference.
+- Errors are positioned correctly after emoji and other characters outside the Basic Multilingual Plane.
+- Schematron errors on attributes are now located reliably, including on prefixed attributes.
+- The status bar now says when Schematron could not run.
+- Formatting no longer hangs when a document ends with a newline.
+
 ## [0.1.0]
 
 ### Added

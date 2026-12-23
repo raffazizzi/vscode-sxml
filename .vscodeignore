@@ -13,3 +13,4 @@ webpack.config.js
 node_modules
 *.md
 docs
+dist/web/test.js*
