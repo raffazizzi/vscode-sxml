@@ -2,42 +2,18 @@ import { Uri, window, workspace } from "vscode";
 import { NodePath, XPathStep } from "./types";
 
 /**
- * Resolve a schema (or XInclude) reference to an absolute URI string.
- * Returns undefined when a relative reference cannot be resolved because there is
- * neither a base URI nor an active editor to resolve it against.
+ * Resolves a schema (or XInclude) reference to an absolute URL, against baseUri or the active editor.
+ * Returns undefined if the reference is relative and there is nothing to resolve it against.
  */
 export function normalizeSchemaUrl(schemaURL: string, baseUri?: string): string | undefined {
+  // A Windows drive path (C:\x.rng) would otherwise parse as a URL with the scheme "c:".
+  if (/^[a-z]:[\\/]/i.test(schemaURL)) return Uri.file(schemaURL).toString();
   try {
-    const parsed = new URL(schemaURL);
-    // A one-letter "protocol" is a Windows drive letter (C:\x.rng), not a URL scheme.
-    if (parsed.protocol.length > 2) {
-      return schemaURL;
-    }
+    const base = baseUri ?? window.activeTextEditor?.document.uri.toString();
+    return new URL(schemaURL.replace(/\\/g, "/"), base).toString();
   } catch {
-    // Not a full URL with protocol
+    return undefined;
   }
-
-  // Absolute local file path (UNIX or Windows)
-  if (schemaURL.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(schemaURL)) {
-    return Uri.file(schemaURL).toString();
-  }
-
-  // Treat as relative path. Uri.joinPath only splits on "/", so normalise Windows separators.
-  schemaURL = schemaURL.replace(/\\/g, "/");
-  if (baseUri) {
-    try {
-      const base = Uri.parse(baseUri);
-      return Uri.joinPath(base, "..", schemaURL).toString();
-    } catch {
-      // fallback
-    }
-  }
-
-  if (window.activeTextEditor?.document.uri) {
-    return Uri.joinPath(window.activeTextEditor.document.uri, "..", schemaURL).toString();
-  }
-
-  return undefined;
 }
 
 /** Reads a text file from the web, or through VS Code (which includes unsaved edits). */

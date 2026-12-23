@@ -1,13 +1,13 @@
 import { ERR_SCH, ERR_VALID, ERR_WELLFORM, NO_ERR } from "../constants";
 import { SaxesParser } from "@salve-iterum/saxes";
-import { Diagnostic, Range, window, workspace } from "vscode";
-import { runSchematron } from "./schematronRunner";
+import { Diagnostic, Range, Uri, window, workspace } from "vscode";
 
 import type { XMLDocumentManager } from "../core/XMLDocumentManager";
 import type { ValidationResult, TagInfo, XIncludeLocation, NodePath } from "../types";
 import type { DefaultNameResolver, Grammar } from "salve-annos";
 import type { Base } from "salve-annos/lib/salve/name_patterns";
 import type { SaxesAttributeNS, SaxesError, SaxesTag } from "@salve-iterum/saxes";
+import type { SchematronJob, SchematronResult } from "../workers/schematronWorker";
 import { matchPath, parseXPath } from "../utils";
 
 // Some code in this file is derived from:
@@ -300,6 +300,67 @@ function validateXml(
   };
 }
 
+// eslint-disable-next-line @typescript-eslint/naming-convention
+declare const __non_webpack_require__: NodeRequire;
+
+let extensionUri: Uri;
+let webWorkerUrl: string | undefined;
+
+export function initSchematronWorker(uri: Uri) {
+  extensionUri = uri;
+}
+
+// Extension files are served from another origin than the extension host, and web workers
+// must be same-origin, so load the bundle once and start workers from a blob URL.
+async function getWebWorkerUrl(): Promise<string> {
+  if (!webWorkerUrl) {
+    const scriptUri = Uri.joinPath(extensionUri, "dist", "web", "schematronWorker.js");
+    const response = await fetch(scriptUri.toString(true));
+    if (!response.ok) throw new Error(`Failed to fetch ${scriptUri}: ${response.statusText}`);
+    webWorkerUrl = URL.createObjectURL(await response.blob());
+  }
+  return webWorkerUrl;
+}
+
+// Runs Schematron in a worker: worker_threads on desktop, a Web Worker in the browser.
+async function runSchematron(job: SchematronJob, signal: AbortSignal): Promise<SchematronResult> {
+  const isNode = typeof process !== "undefined" && Boolean(process.versions?.node);
+  const url = isNode ? "" : await getWebWorkerUrl();
+  if (signal.aborted) return {};
+
+  return new Promise((resolve, reject) => {
+    let worker: { terminate: () => unknown };
+    if (isNode) {
+      const { Worker: NodeWorker } = __non_webpack_require__("worker_threads") as typeof import("worker_threads");
+      const nodeWorker = new NodeWorker(
+        Uri.joinPath(extensionUri, "dist", "schematronWorker.js").fsPath,
+        { workerData: job }
+      );
+      nodeWorker.on("message", resolve);
+      nodeWorker.on("error", reject);
+      worker = nodeWorker;
+    } else {
+      const webWorker = new Worker(url);
+      webWorker.onmessage = (e) => {
+        webWorker.terminate();
+        resolve(e.data);
+      };
+      webWorker.onerror = (e) => {
+        e.preventDefault();
+        webWorker.terminate();
+        reject(new Error(e.message));
+      };
+      webWorker.postMessage(job);
+      worker = webWorker;
+    }
+
+    signal.addEventListener("abort", () => {
+      worker.terminate();
+      resolve({});
+    });
+  });
+}
+
 export async function validateWithSchematron(manager: XMLDocumentManager, signal: AbortSignal): Promise<ValidationResult | void> {
   if (signal.aborted) return;
 
@@ -309,12 +370,17 @@ export async function validateWithSchematron(manager: XMLDocumentManager, signal
 
   const xmlSource = await manager.documentText;
 
-  const result = await runSchematron({
-    xmlSource,
-    schematronSource: sch.rawText,
-    embedded: sch.embedded ?? false,
-    signal
-  });
+  let result: SchematronResult;
+  try {
+    result = await runSchematron({
+      xmlSource,
+      schematronSource: sch.rawText,
+      embedded: sch.embedded ?? false
+    }, signal);
+  } catch (err) {
+    // The worker could not be loaded or crashed. The next validation tries again.
+    result = { error: String(err) };
+  }
 
   if (signal.aborted) return;
 

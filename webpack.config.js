@@ -5,6 +5,18 @@
 const path = require('path');
 const webpack = require('webpack');
 
+const tsRules = [
+  {
+    test: /\.ts$/,
+    exclude: /node_modules/,
+    use: [
+      {
+        loader: 'ts-loader'
+      }
+    ]
+  }
+];
+
 /**@type {import('webpack').Configuration}*/
 const nodeConfig = {
   target: 'node',
@@ -28,31 +40,22 @@ const nodeConfig = {
     extensions: ['.ts', '.js']
   },
   module: {
-    rules: [
-      {
-        test: /\.ts$/,
-        exclude: /node_modules/,
-        use: [
-          {
-            loader: 'ts-loader'
-          }
-        ]
-      }
-    ]
+    rules: tsRules
   }
 };
 
 /**@type {import('webpack').Configuration}*/
-const webExtensionConfig = {
+const webConfig = {
   target: 'webworker',
 
   entry: {
-    extension: './src/extension.ts'
+    extension: { import: './src/extension.ts', library: { type: 'commonjs' } },
+    // Started from a blob URL, so it must not be wrapped as a CommonJS module.
+    schematronWorker: './src/workers/schematronWorker.ts'
   },
   output: {
     path: path.resolve(__dirname, 'dist/web'),
     filename: '[name].js',
-    libraryTarget: 'commonjs',
     devtoolModuleFilenameTemplate: '../../[resource-path]'
   },
   devtool: 'source-map',
@@ -64,68 +67,40 @@ const webExtensionConfig = {
     extensions: ['.ts', '.js'],
     fallback: {
       path: require.resolve('path-browserify'),
-      buffer: require.resolve('buffer/'),
-      process: require.resolve('process/browser'),
-      util: require.resolve('util/'),
-      stream: require.resolve('stream-browserify'),
-      fs: false,
+      buffer: false,
       child_process: false,
-      worker_threads: false,
-      url: false
+      fs: false,
+      url: false,
+      util: false,
+      worker_threads: false
     }
   },
   plugins: [
     new webpack.ProvidePlugin({
-      process: 'process/browser',
-      Buffer: ['buffer', 'Buffer']
+      process: 'process/browser'
     }),
+    // Saxon-JS has its own fallback for when require('stream') throws, but not for an empty module.
+    new webpack.IgnorePlugin({ resourceRegExp: /^stream$/ }),
     new webpack.NormalModuleReplacementPlugin(/^node:/, (resource) => {
       resource.request = resource.request.replace(/^node:/, '');
     })
   ],
   module: {
-    rules: [
-      {
-        test: /\.ts$/,
-        exclude: /node_modules/,
-        use: [
-          {
-            loader: 'ts-loader'
-          }
-        ]
-      }
-    ]
+    rules: tsRules
   },
   performance: {
     hints: false
   }
 };
 
-// The web worker is started from a blob URL, so it must not be wrapped as a CommonJS module.
-/**@type {import('webpack').Configuration}*/
-const webWorkerConfig = {
-  ...webExtensionConfig,
-  entry: {
-    schematronWorker: './src/workers/schematronWorker.web.ts'
-  },
-  output: {
-    path: path.resolve(__dirname, 'dist/web'),
-    filename: '[name].js',
-    devtoolModuleFilenameTemplate: '../../[resource-path]'
-  },
-  externals: {}
-};
-
-/**@type {import('webpack').Configuration}*/
-const webTestConfig = {
-  ...webExtensionConfig,
-  entry: {
-    test: './src/web-test/index.ts'
-  }
-};
-
 // The web test bundle is only built for `npm run test-web` (--env webtest), so it is not packaged.
 module.exports = (env = {}) =>
   env.webtest
-    ? [webExtensionConfig, webWorkerConfig, webTestConfig]
-    : [nodeConfig, webExtensionConfig, webWorkerConfig];
+    ? {
+        ...webConfig,
+        entry: {
+          ...webConfig.entry,
+          test: { import: './src/web-test/index.ts', library: { type: 'commonjs' } }
+        }
+      }
+    : [nodeConfig, webConfig];
