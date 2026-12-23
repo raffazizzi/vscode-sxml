@@ -1,24 +1,18 @@
-import * as path from "path";
-import * as url from "url";
 import { Uri, window, workspace } from "vscode";
 import { NodePath, XPathStep } from "./types";
 
-export function normalizeSchemaUrl(schemaURL: string, baseUri?: string): string {
+/**
+ * Resolves a schema (or XInclude) reference to an absolute URL, against baseUri or the active editor.
+ * Returns undefined if the reference is relative and there is nothing to resolve it against.
+ */
+export function normalizeSchemaUrl(schemaURL: string, baseUri?: string): string | undefined {
+  // A Windows drive path (C:\x.rng) would otherwise parse as a URL with the scheme "c:".
+  if (/^[a-z]:[\\/]/i.test(schemaURL)) return Uri.file(schemaURL).toString();
   try {
-    new URL(schemaURL);
-    return schemaURL;
-  } catch (error) {
-    const schemaPath = path.parse(schemaURL);
-    // Determine if local path.
-    if (schemaPath.root !== "") {
-      return url.pathToFileURL(schemaURL).toString();
-    } else {
-      // NOT a full URL, treat as relative path
-      const basePath = baseUri
-        ? path.dirname(url.fileURLToPath(baseUri))
-        : window.activeTextEditor?.document.uri.fsPath.split(/[\\/]/).slice(0, -1).join("/");
-      return url.pathToFileURL(path.join(basePath ?? ".", schemaURL)).toString();
-    }
+    const base = baseUri ?? window.activeTextEditor?.document.uri.toString();
+    return new URL(schemaURL.replace(/\\/g, "/"), base).toString();
+  } catch {
+    return undefined;
   }
 }
 

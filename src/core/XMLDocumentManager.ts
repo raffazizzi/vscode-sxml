@@ -2,6 +2,7 @@ import { locateSchema, locateSchematron } from "../services/locate";
 import { resolveXIncludes } from "../services/xinclude";
 import { convertRNGToPattern, DefaultNameResolver } from "salve-annos";
 import { SaxesParser } from "@salve-iterum/saxes";
+import { readText } from "../utils";
 import { window } from "vscode";
 
 import type { StoredGrammar, StoredSchematron } from "../types";
@@ -25,10 +26,15 @@ export class XMLDocumentManager {
   }
 
   private async grammarFromSource(rngSource: string): Promise<[Grammar, string] | void> {
-    const schemaURL = new URL(rngSource);
     try {
-      const s = await convertRNGToPattern(schemaURL);
-      return [s.pattern, s.schemaText]
+      const schemaURL = new URL(rngSource);
+      const s = await convertRNGToPattern(schemaURL, {
+        // salve's own loader can't read from VS Code's file systems.
+        resourceLoader: {
+          load: async (url: URL) => ({ url, getText: () => readText(url.toString()) })
+        }
+      } as any);
+      return [s.pattern, s.schemaText];
     } catch(err) {
       console.log(err);
       window.showInformationMessage("Could not parse RelaxNG schema.");

@@ -1,15 +1,13 @@
 import { ERR_SCH, ERR_VALID, ERR_WELLFORM, NO_ERR } from "../constants";
 import { SaxesParser } from "@salve-iterum/saxes";
-import { Diagnostic, Range, window, workspace } from "vscode";
-import { Worker } from 'worker_threads';
-import { join, basename } from 'path';
-import { URL } from 'url';
+import { Diagnostic, Range, Uri, window, workspace } from "vscode";
 
 import type { XMLDocumentManager } from "../core/XMLDocumentManager";
 import type { ValidationResult, TagInfo, XIncludeLocation, NodePath } from "../types";
 import type { DefaultNameResolver, Grammar } from "salve-annos";
 import type { Base } from "salve-annos/lib/salve/name_patterns";
 import type { SaxesAttributeNS, SaxesError, SaxesTag } from "@salve-iterum/saxes";
+import type { SchematronJob, SchematronResult } from "../workers/schematronWorker";
 import { matchPath, parseXPath } from "../utils";
 
 // Some code in this file is derived from:
@@ -77,7 +75,8 @@ function validateXml(
       if (nestedIncludeStack.length > 0) {
         xiURI = nestedIncludeStack[nestedIncludeStack.length - 1];
       }
-      const uriToShow = basename(new URL(xiURI).pathname || "");
+      const pathname = new URL(xiURI).pathname || "";
+      const uriToShow = pathname.split("/").pop() || xiURI;
       message = `${uriToShow}: ${msg}`;
       const document = workspace.textDocuments.find(doc => doc.uri.toString() === docUri);
       if (document) {
@@ -301,77 +300,125 @@ function validateXml(
   };
 }
 
+// eslint-disable-next-line @typescript-eslint/naming-convention
+declare const __non_webpack_require__: NodeRequire;
+
+let extensionUri: Uri;
+let webWorkerUrl: string | undefined;
+
+export function initSchematronWorker(uri: Uri) {
+  extensionUri = uri;
+}
+
+// Extension files are served from another origin than the extension host, and web workers
+// must be same-origin, so load the bundle once and start workers from a blob URL.
+async function getWebWorkerUrl(): Promise<string> {
+  if (!webWorkerUrl) {
+    const scriptUri = Uri.joinPath(extensionUri, "dist", "web", "schematronWorker.js");
+    const response = await fetch(scriptUri.toString(true));
+    if (!response.ok) throw new Error(`Failed to fetch ${scriptUri}: ${response.statusText}`);
+    webWorkerUrl = URL.createObjectURL(await response.blob());
+  }
+  return webWorkerUrl;
+}
+
+// Runs Schematron in a worker: worker_threads on desktop, a Web Worker in the browser.
+async function runSchematron(job: SchematronJob, signal: AbortSignal): Promise<SchematronResult> {
+  const isNode = typeof process !== "undefined" && Boolean(process.versions?.node);
+  const url = isNode ? "" : await getWebWorkerUrl();
+  if (signal.aborted) return {};
+
+  return new Promise((resolve, reject) => {
+    let worker: { terminate: () => unknown };
+    if (isNode) {
+      const { Worker: NodeWorker } = __non_webpack_require__("worker_threads") as typeof import("worker_threads");
+      const nodeWorker = new NodeWorker(
+        Uri.joinPath(extensionUri, "dist", "schematronWorker.js").fsPath,
+        { workerData: job }
+      );
+      nodeWorker.on("message", resolve);
+      nodeWorker.on("error", reject);
+      worker = nodeWorker;
+    } else {
+      const webWorker = new Worker(url);
+      webWorker.onmessage = (e) => {
+        webWorker.terminate();
+        resolve(e.data);
+      };
+      webWorker.onerror = (e) => {
+        e.preventDefault();
+        webWorker.terminate();
+        reject(new Error(e.message));
+      };
+      webWorker.postMessage(job);
+      worker = webWorker;
+    }
+
+    signal.addEventListener("abort", () => {
+      worker.terminate();
+      resolve({});
+    });
+  });
+}
+
 export async function validateWithSchematron(manager: XMLDocumentManager, signal: AbortSignal): Promise<ValidationResult | void> {
   if (signal.aborted) return;
 
   const sch = await manager.getSchematron();
 
-  if (!sch) return;
+  if (!sch || !sch.rawText) return;
 
   const xmlSource = await manager.documentText;
 
-  return new Promise((resolve) => {
-    const worker = new Worker(
-      join(__dirname, './schematronWorker.js'),
-      {
-        workerData: {
-          xmlSource,
-          schematronSource: sch.rawText,
-          embedded: sch.embedded
-        }
-      }
-    );
+  let result: SchematronResult;
+  try {
+    result = await runSchematron({
+      xmlSource,
+      schematronSource: sch.rawText,
+      embedded: sch.embedded ?? false
+    }, signal);
+  } catch (err) {
+    // The worker could not be loaded or crashed. The next validation tries again.
+    result = { error: String(err) };
+  }
 
-    // Handle abortion
-    signal.addEventListener('abort', () => {
-      worker.terminate();
-      resolve(void 0);
-    });
+  if (signal.aborted) return;
 
-    worker.on('message', async (result) => {
-      try {
-        if (result.error) {
-          // only report to user if error is not because of xml parsing (well-formedness)
-          if (result.errorName !== "XError") {
-            console.error('Schematron validation failed:', result.error);
-            window.showInformationMessage("Schematron validation failed.");
-          }
-          resolve(void 0);
-          return;
-        }
-
-        const errors = result.errors;
-        const diagnostics: Diagnostic[] = [];
-        const errorCount = errors ? errors.length : 0;
-
-        if (errors) {
-          for (const err of errors) {
-            const errLoc = await locateSchErrInXML(xmlSource, err.location);
-            if (errLoc) {
-              const [startLine, startColumn, endLine, endColumn] = errLoc;
-              const errorRange = new Range(startLine, startColumn, endLine, endColumn);
-              diagnostics.push(new Diagnostic(errorRange, err.text));
-            }
-          }
-        }
-
-        resolve({
-          errorType: ERR_SCH,
-          errorCount,
-          diagnostics
-        });
-      } catch (error) {
-        console.error('Could not map Schematron results to the document:', error);
-        resolve(void 0);
-      }
-    });
-
-    worker.on('error', (error) => {
-      console.error('Worker error:', error);
+  if (result.error) {
+    // only report to user if error is not because of xml parsing (well-formedness)
+    if (result.errorName !== "XError") {
+      console.error('Schematron validation failed:', result.error);
       window.showInformationMessage("Schematron validation failed.");
-      resolve(void 0);
-    });
-  });
+    }
+    return;
+  }
+
+  const errors = result.errors;
+  const diagnostics: Diagnostic[] = [];
+  const errorCount = errors ? errors.length : 0;
+
+  try {
+    if (errors) {
+      for (const err of errors) {
+        if (signal.aborted) return;
+        const errLoc = await locateSchErrInXML(xmlSource, err.location);
+        if (errLoc) {
+          const [startLine, startColumn, endLine, endColumn] = errLoc;
+          const errorRange = new Range(startLine, startColumn, endLine, endColumn);
+          diagnostics.push(new Diagnostic(errorRange, err.text));
+        }
+      }
+    }
+  } catch (error) {
+    console.error('Could not map Schematron results to the document:', error);
+    return;
+  }
+
+  return {
+    errorType: ERR_SCH,
+    errorCount,
+    diagnostics
+  };
 }
 
 export async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, number, number, number] | null> {
