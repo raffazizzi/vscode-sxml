@@ -10,6 +10,7 @@ import {
   ERR_SCHEMA,
   ERR_VALID,
   ERR_WELLFORM,
+  NO_ERR,
   SUPPORTED_SCHEMES,
 } from "./constants";
 import { XMLDocumentManager } from "./core/XMLDocumentManager";
@@ -76,7 +77,7 @@ async function validate(document: TextDocument) {
     // perform validation
     const validationResult = await validateDocument(manager, controller.signal);
     const hasSch = workspace.getConfiguration("sxml").get("schematronSupport")
-      ? (await manager.getSchematron())?.hasOwnProperty("uri")
+      ? Boolean(manager.getSchematron().uri)
       : false;
 
     // If the signal was not aborted, update the UI.
@@ -95,14 +96,19 @@ async function validate(document: TextDocument) {
             msg = "XML is not well formed";
             break;
           case ERR_SCHEMA:
-            msg = "RNG schema is incorrect";
+            msg = "RELAX NG schema could not be loaded";
             break;
           default:
-            msg = "XML is valid";
             icon = "check";
+            if (manager.getGrammar()) {
+              msg = "XML is valid";
+            } else {
+              msg = "XML is well formed";
+              if (!hasSch) tail = "No RELAX NG schema";
+            }
         }
         window.setStatusBarMessage(
-          makeStatusMsg(msg, icon, Boolean(hasSch), tail),
+          makeStatusMsg(msg, icon, hasSch, tail),
         );
         diagnosticCollection.set(document.uri, validationResult.diagnostics);
       }
@@ -142,6 +148,8 @@ async function validate(document: TextDocument) {
           if (!schValidationResult && validationResult.errorType !== ERR_WELLFORM) {
             if (icon === "check") icon = "warning";
             tail = `${tail ? `${tail}. ` : ""}Schematron could not run`;
+          } else if (validationResult.errorType === NO_ERR) {
+            msg = "XML is valid"; // Also when there is only a Schematron schema.
           }
           window.setStatusBarMessage(makeStatusMsg(msg, icon, false, tail));
         }
@@ -174,6 +182,8 @@ export const validateCommand = commands.registerTextEditorCommand(
       activeTextEditor &&
       supportedLangs.includes(activeTextEditor.document.languageId)
     ) {
+      // Start afresh, so that schemas from the web are loaded again too.
+      documentManagers.delete(activeTextEditor.document.uri.toString());
       validate(activeTextEditor.document);
     }
   },
@@ -248,17 +258,23 @@ export function activate(context: ExtensionContext) {
       // Set up check for typing pause
       checkTimer = setTimeout(() => {
         const timeSinceLastKeystroke = Date.now() - lastKeystroke;
-        if (timeSinceLastKeystroke >= typeDelay) {
+        if (timeSinceLastKeystroke >= typeDelay && !event.document.isClosed) {
           validate(event.document);
         }
       }, typeDelay);
     }
   });
 
-  // Clear status after closing file.
+  // Clear errors and status after closing file.
   workspace.onDidCloseTextDocument((document) => {
     selectionProvider.clear(document);
-    window.setStatusBarMessage("");
+    const uri = document.uri.toString();
+    // Schemas read as documents are closed too: only the ones we validate have a manager.
+    if (documentManagers.delete(uri)) {
+      validationControllers.get(uri)?.abort();
+      diagnosticCollection.delete(document.uri);
+      window.setStatusBarMessage("");
+    }
   });
 
   // Clear status after changing file or trigger validation if new file is XML.

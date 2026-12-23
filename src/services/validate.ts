@@ -1,4 +1,4 @@
-import { ERR_VALID, ERR_WELLFORM, NO_ERR } from "../constants";
+import { ERR_SCHEMA, ERR_VALID, ERR_WELLFORM, NO_ERR } from "../constants";
 import { SaxesParser } from "@salve-iterum/saxes";
 import { Diagnostic, Range, workspace } from "vscode";
 
@@ -15,14 +15,17 @@ import type { SaxesAttributeNS, SaxesError, SaxesTag } from "@salve-iterum/saxes
 export async function validateDocument(manager: XMLDocumentManager, signal: AbortSignal): Promise<ValidationResult | void> {
   if (signal.aborted) return;
 
-  const grammar = await manager.getGrammar();
+  const grammar = manager.getGrammar();
   const docUri = manager.uri;
   const xmlSource = await manager.documentText;
   const parser = manager.parser;
   const nameResolver = manager.nameResolver;
 
   if (parser && nameResolver && docUri) {
-    return validateXml(docUri.toString(), xmlSource, grammar, nameResolver, parser, signal);
+    const result = validateXml(docUri.toString(), xmlSource, grammar, nameResolver, parser, signal);
+    // Without its schema, the document was only checked for well-formedness.
+    if (result?.errorType === NO_ERR && manager.schemaFailed) result.errorType = ERR_SCHEMA;
+    return result;
   }
 }
 

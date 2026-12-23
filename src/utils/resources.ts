@@ -15,9 +15,13 @@ export function normalizeSchemaUrl(schemaURL: string, baseUri?: string): string 
   }
 }
 
+export function isRemote(uri: string): boolean {
+  return /^https?:/.test(uri);
+}
+
 /** Reads a text file from the web, or through VS Code (which includes unsaved edits). */
 export async function readText(uri: string): Promise<string> {
-  if (/^https?:/.test(uri)) {
+  if (isRemote(uri)) {
     const response = await fetch(uri);
     if (!response.ok) throw new Error(`Failed to fetch ${uri}: ${response.statusText}`);
     return response.text();

@@ -6,6 +6,7 @@ export interface StoredGrammar {
   uri?: string;
   grammar?: Grammar;
   rawText?: string;
+  sources?: Map<string, string>; // text of each file it was compiled from, by URI
 }
 
 export interface StoredSchematron {
@@ -50,6 +51,10 @@ export interface XIncludeLocation {
   line: number;
   column: number;
 }
+
+// A stretch of the document that is copied as is when XIncludes are resolved:
+// where it starts in the document, and in the resolved text.
+export type SourceSegment = { from: number; to: number };
 
 export type ValidationResult = {
   errorType: string,

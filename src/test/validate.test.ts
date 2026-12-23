@@ -29,7 +29,7 @@ suite("Entity error locations", () => {
     manager.documentText = await resolveXIncludes(text);
     manager.parser = new SaxesParser({ xmlns: true, position: true });
     manager.nameResolver = new DefaultNameResolver();
-    manager.getGrammar = async () => other ?? (schema ? grammar : undefined);
+    manager.getGrammar = () => other ?? (schema ? grammar : undefined);
     const result = await validateDocument(manager, new AbortController().signal);
     assert.ok(result);
     return { result, document };

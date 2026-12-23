@@ -1,4 +1,6 @@
 import * as assert from "assert";
+import { createServer } from "http";
+import type { AddressInfo } from "net";
 import * as path from "path";
 import * as vscode from "vscode";
 import * as sxml from "../extension";
@@ -68,28 +70,85 @@ suite("Scholarly XML Test Suite", async () => {
 		});
 	}).timeout(30000);
 
-	test("Status bar says so when Schematron could not run", async () => {
-		const messages: string[] = [];
-		const original = vscode.window.setStatusBarMessage;
-		(vscode.window as any).setStatusBarMessage = (msg: string) => { messages.push(msg); };
+	// Collects status bar and information messages while fn runs.
+	async function recordMessages(fn: (status: string[], popups: string[]) => Promise<void>) {
+		const status: string[] = [];
+		const popups: string[] = [];
+		const { setStatusBarMessage, showInformationMessage } = vscode.window;
+		(vscode.window as any).setStatusBarMessage = (msg: string) => { status.push(msg); };
+		(vscode.window as any).showInformationMessage = async (msg: string) => { popups.push(msg); };
 		try {
-			const document = await vscode.workspace.openTextDocument({
-				language: "xml",
-				content: `<?xml-model href="file:///does-not-exist.sch" schematypens="http://purl.oclc.org/dsdl/schematron"?>\n<root/>`,
-			});
-			await vscode.window.showTextDocument(document);
-			await vscode.commands.executeCommand("sxml.validate");
-
-			const deadline = Date.now() + 10000;
-			while (Date.now() < deadline && !messages.some(m => m.includes("could not run"))) {
-				await sleep(100);
-			}
-			assert.strictEqual(messages[messages.length - 1], "$(warning) XML is valid. Schematron could not run");
+			await fn(status, popups);
 		} finally {
-			(vscode.window as any).setStatusBarMessage = original;
+			Object.assign(vscode.window, { setStatusBarMessage, showInformationMessage });
 		}
-	}).timeout(15000);
+	}
+
+	async function show(content: string): Promise<vscode.TextEditor> {
+		const document = await vscode.workspace.openTextDocument({ language: "xml", content });
+		return vscode.window.showTextDocument(document);
+	}
+
+	test("Status bar says so when Schematron could not run", () => recordMessages(async (status) => {
+		await show(`<?xml-model href="file:///does-not-exist.sch" schematypens="http://purl.oclc.org/dsdl/schematron"?>\n<root/>`);
+		await vscode.commands.executeCommand("sxml.validate");
+		await waitFor(() => status.some(m => m.includes("could not run")));
+		assert.strictEqual(status[status.length - 1], "$(warning) XML is well formed. Schematron could not run");
+	})).timeout(15000);
+
+	test("Status bar doesn't say valid when there is no schema, or it could not be loaded", () => recordMessages(async (status, popups) => {
+		await show("<root/>");
+		await vscode.commands.executeCommand("sxml.validate");
+		await waitFor(() => status.some(m => m.includes("No RELAX NG schema")));
+		assert.strictEqual(status[status.length - 1], "$(check) XML is well formed. No RELAX NG schema");
+
+		status.length = 0;
+		await show(`<?xml-model href="file:///does-not-exist.rng" schematypens="http://relaxng.org/ns/structure/1.0"?>\n<root/>`);
+		await vscode.commands.executeCommand("sxml.validate");
+		await waitFor(() => status.some(m => m.includes("could not be loaded")));
+		assert.strictEqual(status[status.length - 1], "$(error) RELAX NG schema could not be loaded");
+		assert.deepStrictEqual(popups, ["Could not parse RelaxNG schema."]);
+	})).timeout(15000);
+
+	test("Schematron from the web is only downloaded once", async () => {
+		let requests = 0;
+		const server = createServer((_req, res) => {
+			requests++;
+			res.end(`<schema xmlns="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt2"><pattern><rule context="/*"><assert test="@ok">not ok</assert></rule></pattern></schema>`);
+		}).listen(0, "127.0.0.1");
+		await new Promise((resolve) => server.once("listening", resolve));
+		try {
+			const { port } = server.address() as AddressInfo;
+			const editor = await show(`<?xml-model href="http://127.0.0.1:${port}/a.sch" schematypens="http://purl.oclc.org/dsdl/schematron"?>\n<root/>`);
+			const errors = () => vscode.languages.getDiagnostics(editor.document.uri).length;
+			await vscode.commands.executeCommand("sxml.validate");
+			await waitFor(() => errors() === 1);
+			// Edits to untitled documents don't trigger validation, but suggestions load the same things.
+			await editor.edit((edit) => edit.insert(new vscode.Position(1, 5), " "));
+			await vscode.commands.executeCommand("vscode.executeCompletionItemProvider", editor.document.uri, new vscode.Position(1, 6), " ");
+			assert.strictEqual(requests, 1);
+		} finally {
+			server.close();
+		}
+	}).timeout(20000);
+
+	test("Errors are removed when the file is closed", async () => {
+		const uri = vscode.Uri.file(path.join(__dirname, testFolderLocation, "rng_invalid.xml"));
+		// openTextDocument would keep the document open for a while after its editor is closed.
+		await vscode.commands.executeCommand("vscode.open", uri);
+		await waitFor(() => vscode.languages.getDiagnostics(uri).length > 0);
+		await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+		await waitFor(() => vscode.languages.getDiagnostics(uri).length === 0);
+	}).timeout(20000);
 });
+
+async function waitFor(done: () => boolean, timeoutMs = 9000): Promise<void> {
+	const deadline = Date.now() + timeoutMs;
+	while (!done()) {
+		if (Date.now() > deadline) throw new Error(`Timed out waiting for ${done}`);
+		await sleep(50);
+	}
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => {

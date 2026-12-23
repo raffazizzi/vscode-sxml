@@ -72,9 +72,9 @@ async function runSchematron(job: SchematronJob, signal: AbortSignal): Promise<S
 export async function validateWithSchematron(manager: XMLDocumentManager, signal: AbortSignal): Promise<ValidationResult | void> {
   if (signal.aborted) return;
 
-  const sch = await manager.getSchematron();
+  const sch = manager.getSchematron();
 
-  if (!sch || !sch.rawText) return;
+  if (!sch.rawText) return;
 
   const xmlSource = await manager.documentText;
 

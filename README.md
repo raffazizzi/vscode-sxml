@@ -48,6 +48,8 @@ Validation will trigger automatically when you open an XML file and when you mak
 
 Validation continues as you type and the result is shown in the status bar at the bottom.
 
+Changes to a local schema are picked up the next time a document is validated. If the schema is on the web, trigger validation manually to load it again.
+
 ![Demo showing validation on typing](https://github.com/raffazizzi/vscode-sxml/raw/main/images/rm-validate.gif)
 
 #### Validation with Schematron

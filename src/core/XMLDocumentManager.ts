@@ -2,10 +2,10 @@ import { locateSchema, locateSchematron } from "../services/locate";
 import { resolveXIncludes } from "../services/xinclude";
 import { convertRNGToPattern, DefaultNameResolver } from "salve-annos";
 import { SaxesParser } from "@salve-iterum/saxes";
-import { readText } from "../utils/resources";
+import { isRemote, readText } from "../utils/resources";
 import { window } from "vscode";
 
-import type { StoredGrammar, StoredSchematron } from "../types";
+import type { SourceSegment, StoredGrammar, StoredSchematron } from "../types";
 import type { Grammar } from "salve-annos";
 import type { TextDocument, Uri } from "vscode";
 
@@ -13,6 +13,7 @@ export class XMLDocumentManager {
   private document?: TextDocument;
   private storedGrammar: StoredGrammar = {};
   private storedSchematron: StoredSchematron = {};
+  private segments: SourceSegment[] = [];
   public documentText: string = "";
   public uri?: Uri;
   public parser?: SaxesParser;
@@ -21,90 +22,105 @@ export class XMLDocumentManager {
   private async setFullDocumentText() {
     // resolve XIncludes (NB the function checks settings to decide whether to actually resolve or not).
     if (this.document) {
-      this.documentText = await resolveXIncludes(this.document.getText());
+      const segments: SourceSegment[] = [];
+      this.documentText = await resolveXIncludes(this.document.getText(), 0, segments);
+      this.segments = segments;
     }
   }
 
-  private async grammarFromSource(rngSource: string): Promise<[Grammar, string] | void> {
-    try {
-      const schemaURL = new URL(rngSource);
-      const s = await convertRNGToPattern(schemaURL, {
-        // salve's own loader can't read from VS Code's file systems.
-        resourceLoader: {
-          load: async (url: URL) => ({ url, getText: () => readText(url.toString()) })
-        }
-      } as any);
-      return [s.pattern, s.schemaText];
-    } catch(err) {
-      console.log(err);
-      window.showInformationMessage("Could not parse RelaxNG schema.");
+  /** Where an offset in the document ends up in documentText, which has XIncludes resolved. */
+  public toResolvedOffset(offset: number): number {
+    let shift = 0;
+    for (const { from, to } of this.segments) {
+      if (from <= offset) shift = to - from;
     }
+    return offset + shift;
   }
 
-  public async getGrammar(): Promise<Grammar | undefined> {
-    // Call this method at instantiation and on document change.
-
-    if (!this.document) return;
-
-    const rngURI = locateSchema(this.document);
-    
-    if (rngURI) {
-      // Re-compile grammar only if the schema URI has changed
-      // TODO: also re-compile grammar if grammar contents has changed.
-      if (!this.storedGrammar.grammar || this.storedGrammar.uri !== rngURI) {
-        console.log(`Schema changed or new. Compiling grammar for ${rngURI}`);
-        this.storedGrammar.uri = rngURI;
-        const [grammar, rawText] = await this.grammarFromSource(rngURI) ?? [];
-        this.storedGrammar.grammar = grammar;
-        this.storedGrammar.rawText = rawText;
-      }
-      return this.storedGrammar.grammar;
-      
-    } else {
+  private async loadGrammar(): Promise<void> {
+    const uri = this.document && locateSchema(this.document);
+    if (!uri) {
       this.storedGrammar = {};
       return;
     }
-  }
 
-  public getCachedGrammar(): Grammar | undefined {
-    return this.storedGrammar.grammar;
-  }
+    const stored = this.storedGrammar;
+    if (stored.uri === uri && stored.grammar && !(await this.hasChanged(stored.sources))) return;
 
-  public async getSchematron(): Promise<StoredSchematron | void> {
-    // Call this method at instantiation and on document change.
-
-    if (!this.document) return;
-
-    const schInfo = await locateSchematron(this.document, this.storedGrammar?.uri);
-    
-    if (schInfo) {
-      // Re-load schematron only if the schematron URI has changed.
-      // TODO: also re-load if schematron (or grammar, when embedded) has changed.
-      if (this.storedSchematron.uri) {
-        if (schInfo.uri === this.storedSchematron.uri) {
-          // return cached schematron.
-          return this.storedSchematron;
+    console.log(`Schema changed or new. Compiling grammar for ${uri}`);
+    // Every file the schema is made of, so that changes to included ones are noticed too.
+    const sources = new Map<string, string>();
+    try {
+      const { pattern, schemaText } = await convertRNGToPattern(new URL(uri), {
+        // salve's own loader can't read from VS Code's file systems.
+        resourceLoader: {
+          load: async (url: URL) => {
+            const text = await readText(url.toString());
+            sources.set(url.toString(), text);
+            return { url, getText: async () => text };
+          }
         }
-      } else {
-        this.storedSchematron = {
-          uri: schInfo.uri,
-        };
+      } as any);
+      this.storedGrammar = { uri, grammar: pattern, rawText: schemaText, sources };
+    } catch (err) {
+      console.log(err);
+      // It is tried again at each validation, but one message is enough.
+      if (!(this.storedGrammar.uri === uri && this.schemaFailed)) {
+        window.showInformationMessage("Could not parse RelaxNG schema.");
       }
-      // store new schematron data
-      // NB schematron is handled through a worker so we only cache data.
-      if (schInfo.embedded) {
-        this.storedSchematron.rawText = this.storedGrammar.rawText;
-        this.storedSchematron.embedded = true;
-      } else {
-        this.storedSchematron.rawText = schInfo.rawText;
-        this.storedSchematron.embedded = false;
-      }
-      return this.storedSchematron;
-    } else {
-      // cleanup if no schematron
+      this.storedGrammar = { uri };
+    }
+  }
+
+  // Schemas from the web are not checked: the validate command and reopening the document reload them.
+  private async hasChanged(sources: Map<string, string> = new Map()): Promise<boolean> {
+    const checks = Array.from(sources, async ([uri, text]) => {
+      if (isRemote(uri)) return false;
+      return (await readText(uri).catch(() => undefined)) !== text;
+    });
+    return (await Promise.all(checks)).includes(true);
+  }
+
+  private async loadSchematron(): Promise<void> {
+    const found = this.document && locateSchematron(this.document, this.storedGrammar.uri);
+    if (!found?.uri) {
       this.storedSchematron = {};
       return;
     }
+    const { uri, embedded } = found;
+    if (embedded) {
+      this.storedSchematron = { uri, embedded, rawText: this.storedGrammar.rawText };
+      return;
+    }
+
+    const stored = this.storedSchematron;
+    const same = stored.uri === uri && !stored.embedded;
+    if (same && stored.rawText && isRemote(uri)) return;
+
+    let rawText: string | undefined;
+    try {
+      rawText = await readText(uri);
+    } catch (err) {
+      console.log(err);
+      if (!same || stored.rawText) {
+        window.showInformationMessage("Could not fetch schematron from URL.");
+      }
+    }
+    this.storedSchematron = { uri, embedded, rawText };
+  }
+
+  // The getters return what the last updateDocument() loaded.
+  public getGrammar(): Grammar | undefined {
+    return this.storedGrammar.grammar;
+  }
+
+  /** The document has a schema, but it could not be loaded. */
+  public get schemaFailed(): boolean {
+    return Boolean(this.storedGrammar.uri) && !this.storedGrammar.grammar;
+  }
+
+  public getSchematron(): StoredSchematron {
+    return this.storedSchematron;
   }
 
   public async updateDocument(document: TextDocument): Promise<void> {
@@ -115,8 +131,8 @@ export class XMLDocumentManager {
     this.nameResolver = new DefaultNameResolver();
     
     await this.setFullDocumentText();
-    await this.getGrammar();
-    await this.getSchematron();
+    await this.loadGrammar();
+    await this.loadSchematron();
   }
 
 }

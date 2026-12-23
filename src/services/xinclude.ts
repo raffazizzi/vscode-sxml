@@ -3,12 +3,16 @@ import { normalizeSchemaUrl, readText } from "../utils/resources";
 import { SaxesParser } from "@salve-iterum/saxes";
 import { window, workspace } from "vscode";
 
+import type { SourceSegment } from "../types";
 import type { SaxesAttributeNS, SaxesTag } from "@salve-iterum/saxes";
 
-export async function resolveXIncludes(xmlSource: string, depth = 0): Promise<string> {
+// If segments is given, it is filled with the parts of xmlSource that were kept, in order.
+export async function resolveXIncludes(xmlSource: string, depth = 0, segments: SourceSegment[] = []): Promise<string> {
   const resolverParser = new SaxesParser({ xmlns: true, position: true });
   const outputParts: (string | Promise<string>)[] = [];
   
+  // Which outputParts are copied from xmlSource, and from what offset.
+  const copied = new Map<number, number>();
   let lastPos = 0;
   let foundXi = false;
 
@@ -28,6 +32,7 @@ export async function resolveXIncludes(xmlSource: string, depth = 0): Promise<st
         }
 
         // Push the XML content that came before this xi:include tag.
+        copied.set(outputParts.length, lastPos);
         outputParts.push(xmlSource.substring(lastPos, tagStartPosition));
 
         // If the tag is self-closing, we update lastPos now. Otherwise, the "closetag"
@@ -109,9 +114,16 @@ export async function resolveXIncludes(xmlSource: string, depth = 0): Promise<st
   }
 
   // Append any remaining text after the last xi:include.
+  copied.set(outputParts.length, lastPos);
   outputParts.push(xmlSource.substring(lastPos));
 
   // Wait for all file I/O and recursive calls to complete, then join the parts.
   const resolvedParts = await Promise.all(outputParts);
+  let length = 0;
+  resolvedParts.forEach((part, i) => {
+    const from = copied.get(i);
+    if (from !== undefined) segments.push({ from, to: length });
+    length += part.length;
+  });
   return resolvedParts.join("");
 }

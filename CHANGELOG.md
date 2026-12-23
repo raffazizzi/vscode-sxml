@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Errors are positioned correctly after emoji and other characters outside the Basic Multilingual Plane.
 - Schematron errors on attributes are now located reliably, including on prefixed attributes.
 - The status bar now says when Schematron could not run.
+- The status bar no longer says that a document is valid when its schema could not be loaded, or when it has no schema.
+- Changes to local schemas are picked up without reloading the window. The validate command and reopening a document also reload schemas from the web.
+- Changing the Schematron link in a document and then changing it back no longer applies the wrong rules.
+- Schematron files from the web are no longer downloaded again at each validation and suggestion.
+- Elements are now suggested after an XInclude.
+- Errors are removed from the Problems panel when a file is closed.
 - Formatting no longer hangs when a document ends with a newline.
 - Schemas with `$` or `^` in a pattern, such as OpenDocument, now load.
 - Patterns with escaped parentheses, such as MEI colour values, are now checked correctly.

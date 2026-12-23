@@ -98,7 +98,7 @@ export class SalveCompletionProvider implements CompletionItemProvider {
       }
     }
 
-    return this.getCompletions(document, position, offset, request);
+    return this.getCompletions(document, offset, request);
   }
 
   /**
@@ -113,10 +113,9 @@ export class SalveCompletionProvider implements CompletionItemProvider {
     const offset = document.offsetAt(position);
     const items = await this.getCompletions(
       document,
-      position,
-      offset + 1,
-      CompletionRequest.TAG,
       offset,
+      CompletionRequest.TAG,
+      true,
     );
     // insertText is `name xmlns="...">...`; the root suggestion only has a label.
     const tags = items.map(
@@ -144,19 +143,20 @@ export class SalveCompletionProvider implements CompletionItemProvider {
 
   private async getCompletions(
     document: TextDocument,
-    position: Position,
     offset: number,
     request: string,
-    markerAt?: number,
+    simulateTag = false,
   ): Promise<CompletionItem[]> {
     const documentManager = await this.getManagerForDocument(document);
-    const grammar = documentManager.getCachedGrammar();
+    const grammar = documentManager.getGrammar();
     const { parser, nameResolver } = documentManager;
     let documentText = documentManager.documentText;
-    if (markerAt !== undefined) {
+    offset = documentManager.toResolvedOffset(offset);
+    if (simulateTag) {
       // Simulate typing "<" at this offset, so the TAG logic runs as if the user had typed it.
       documentText =
-        documentText.slice(0, markerAt) + "<" + documentText.slice(markerAt);
+        documentText.slice(0, offset) + "<" + documentText.slice(offset);
+      offset++;
     }
 
     if (!grammar || !nameResolver || !parser) return [];
@@ -446,10 +446,7 @@ export class SalveCompletionProvider implements CompletionItemProvider {
           throw new Error("stack underflow");
         }
         fireEvent("endTag", [tagInfo.uri, tagInfo.local]);
-        if (
-          position.line === parser.line - 1 &&
-          offset - 1 === parser.position
-        ) {
+        if (offset - 1 === parser.position) {
           if (request === CompletionRequest.TAG) {
             showElementSuggestion(elementStack.slice(-1)[0]);
           }
@@ -458,7 +455,7 @@ export class SalveCompletionProvider implements CompletionItemProvider {
 
       parser.on("text", (text: String) => {
         if (request === CompletionRequest.TAG) {
-          if (position.line === parser.line - 1 && offset === parser.position) {
+          if (offset === parser.position) {
             showElementSuggestion(elementStack.slice(-1)[0]);
           }
         }

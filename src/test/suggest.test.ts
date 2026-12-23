@@ -57,6 +57,32 @@ suite("getElementTagsAt", () => {
     );
   });
 
+  test("works before, between and after XIncludes", async () => {
+    const included = Uri.file(
+      path.join(__dirname, "../../src/test/fixtures/xi_p.xml"),
+    );
+    const xi = `<xi:include href="${included}"/>`;
+    const expected = [
+      'math xmlns="urn:math"',
+      'mi xmlns="urn:math"',
+      "p",
+      'plain xmlns=""',
+    ];
+    for (const content of [
+      `|x${xi}\ny${xi}\nz`,
+      `x${xi}\n|y${xi}\nz`,
+      `x${xi}\ny${xi}\n|z`,
+    ]) {
+      assert.deepStrictEqual(
+        await tagsAt(
+          `<root xmlns="urn:main" xmlns:xi="http://www.w3.org/2001/XInclude">${content}</root>`,
+        ),
+        expected,
+        content,
+      );
+    }
+  });
+
   test("redeclares an outer default namespace that is shadowed", async () => {
     assert.deepStrictEqual(
       await tagsAt('<root xmlns="urn:main"><math xmlns="urn:math">|x</math></root>'),

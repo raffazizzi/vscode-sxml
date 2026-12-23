@@ -158,7 +158,7 @@
 		"webpack-dev": "webpack --mode development --watch",
 		"compile-tests": "tsc -p tsconfig.test.json",
 		"watch-tests": "tsc -p tsconfig.test.json -w",
-		"pretest": "npm run compile-tests",
+		"pretest": "npm run compile-tests && npm run webpack",
 		"test": "vscode-test",
 		"pretest-web": "webpack --mode development --env webtest",
 		"test-web": "vscode-test-web --browserType=chromium --headless --extensionDevelopmentPath=. --extensionTestsPath=dist/web/test.js src/test/fixtures",

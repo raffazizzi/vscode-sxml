@@ -1,4 +1,4 @@
-import { normalizeSchemaUrl, readText } from "../utils/resources";
+import { normalizeSchemaUrl } from "../utils/resources";
 import { RELAXNG_NS, SCHEMATRON_NS } from "../constants";
 import { window, workspace } from "vscode";
 
@@ -49,28 +49,11 @@ export function locateSchema(document: TextDocument): string | undefined {
   return schema;
 }
 
-export async function locateSchematron(document: TextDocument, rngURI?: string): Promise<void | StoredSchematron> {
-  const fileText = document.getText();
+export function locateSchematron(document: TextDocument, rngURI?: string): StoredSchematron | undefined {
+  const schematronURL = findAssociation(document.getText(), SCHEMATRON_NS)?.href;
+  const uri = schematronURL && normalizeSchemaUrl(schematronURL, document.uri.toString());
+  if (!uri) return undefined;
 
-  const schematronURL = findAssociation(fileText, SCHEMATRON_NS)?.href;
-
-  if (!schematronURL) return Promise.resolve();
-
-  let uri = schematronURL && normalizeSchemaUrl(schematronURL, document.uri.toString());
-
-  // Determine if schematron is embedded, otherwise fetch it and return its contents.
-  let rawText: undefined | string;
-  let embedded = false;
-  if (uri && rngURI && uri === rngURI) {
-    embedded = true;
-  } else if (uri) {
-    try {
-      rawText = await readText(uri);
-    } catch (err) {
-      console.log(err);
-      window.showInformationMessage("Could not fetch schematron from URL.");
-    }
-  }
-
-  return { embedded, uri, rawText };
+  // Schematron is embedded when it is associated with the same file as the RELAX NG schema.
+  return { uri, embedded: uri === rngURI };
 }
