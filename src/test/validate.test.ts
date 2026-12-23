@@ -4,7 +4,8 @@ import { convertRNGToPattern, DefaultNameResolver, Grammar } from "salve-annos";
 import { SaxesParser } from "@salve-iterum/saxes";
 import { Uri, workspace } from "vscode";
 import { XMLDocumentManager } from "../core/XMLDocumentManager";
-import { locateSchErrInXML, validateDocument } from "../services/validate";
+import { locateSchErrInXML } from "../services/validateSchematron";
+import { validateDocument } from "../services/validate";
 import { resolveXIncludes } from "../services/xinclude";
 
 suite("Entity error locations", () => {

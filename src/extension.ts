@@ -13,11 +13,8 @@ import {
   SUPPORTED_SCHEMES,
 } from "./constants";
 import { XMLDocumentManager } from "./core/XMLDocumentManager";
-import {
-  initSchematronWorker,
-  validateDocument,
-  validateWithSchematron,
-} from "./services/validate";
+import { initSchematronWorker, validateWithSchematron } from "./services/validateSchematron";
+import { validateDocument } from "./services/validate";
 import { commands, languages, window, workspace } from "vscode";
 import ElementSelectionRangeProvider from "./services/elementSelection";
 
