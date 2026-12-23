@@ -1,4 +1,4 @@
-import { normalizeSchemaUrl, readText } from "../utils";
+import { normalizeSchemaUrl, readText } from "../utils/resources";
 import { RELAXNG_NS, SCHEMATRON_NS } from "../constants";
 import { window, workspace } from "vscode";
 

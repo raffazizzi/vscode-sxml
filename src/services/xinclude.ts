@@ -1,5 +1,5 @@
 import { XINCLUDE_LOCAL, XINCLUDE_NS } from "../constants";
-import { normalizeSchemaUrl, readText } from "../utils";
+import { normalizeSchemaUrl, readText } from "../utils/resources";
 import { SaxesParser } from "@salve-iterum/saxes";
 import { window, workspace } from "vscode";
 

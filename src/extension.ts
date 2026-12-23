@@ -16,7 +16,7 @@ import { XMLDocumentManager } from "./core/XMLDocumentManager";
 import { initSchematronWorker, validateWithSchematron } from "./services/validateSchematron";
 import { validateDocument } from "./services/validate";
 import { commands, languages, window, workspace } from "vscode";
-import ElementSelectionRangeProvider from "./services/elementSelection";
+import ElementSelectionRangeProvider from "./services/expandSelection";
 
 import type {
   DiagnosticCollection,

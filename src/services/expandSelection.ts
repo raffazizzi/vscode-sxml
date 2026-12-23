@@ -1,7 +1,7 @@
 import { Range, SelectionRange } from "vscode";
 import type { Position, SelectionRangeProvider, TextDocument } from "vscode";
-import { parseElements } from "./elements";
-import type { ElementRange } from "./elements";
+import { parseElements } from "../utils/elements";
+import type { ElementRange } from "../utils/elements";
 
 export default class ElementSelectionRangeProvider implements SelectionRangeProvider {
   private cache = new Map<

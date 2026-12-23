@@ -2,7 +2,7 @@ import { locateSchema, locateSchematron } from "../services/locate";
 import { resolveXIncludes } from "../services/xinclude";
 import { convertRNGToPattern, DefaultNameResolver } from "salve-annos";
 import { SaxesParser } from "@salve-iterum/saxes";
-import { readText } from "../utils";
+import { readText } from "../utils/resources";
 import { window } from "vscode";
 
 import type { StoredGrammar, StoredSchematron } from "../types";

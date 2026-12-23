@@ -4,7 +4,7 @@ import type { AddressInfo } from "net";
 import { join } from "path";
 import { Uri } from "vscode";
 import { resolveXIncludes } from "../services/xinclude";
-import { readText } from "../utils";
+import { readText } from "../utils/resources";
 
 suite("xinclude.ts", () => {
 

@@ -2,7 +2,7 @@ import * as assert from "assert";
 import * as path from "path";
 import { Uri, workspace } from "vscode";
 import { XMLDocumentManager } from "../core/XMLDocumentManager";
-import { SalveCompletionProvider } from "../services/suggest";
+import { SalveCompletionProvider, truncate } from "../services/suggest";
 
 suite("getElementTagsAt", () => {
   const schema = Uri.file(
@@ -62,5 +62,20 @@ suite("getElementTagsAt", () => {
       await tagsAt('<root xmlns="urn:main"><math xmlns="urn:math">|x</math></root>'),
       ["math", "mi", 'p xmlns="urn:main"', 'plain xmlns=""'],
     );
+  });
+});
+
+suite("truncate", () => {
+  test("shorter than limit → unchanged", () => {
+    assert.strictEqual(truncate("hello", 10), "hello");
+  });
+  test("exactly at limit → unchanged", () => {
+    assert.strictEqual(truncate("hello", 5), "hello");
+  });
+  test("longer than limit → ellipsis", () => {
+    assert.strictEqual(truncate("hello world", 6), "hello…");
+  });
+  test("empty string → empty string", () => {
+    assert.strictEqual(truncate("", 5), "");
   });
 });

@@ -89,17 +89,3 @@ export function splitTags(text: string, offset: number): string | undefined {
     ? tags
     : undefined;
 }
-
-// The innermost element whose full range strictly contains [start, end].
-export function findParent(
-  elements: ElementRange[],
-  start: number,
-  end: number,
-): ElementRange | undefined {
-  return elements.find(
-    (e) =>
-      e.openStart <= start &&
-      end <= e.closeEnd &&
-      (e.openStart < start || end < e.closeEnd),
-  );
-}

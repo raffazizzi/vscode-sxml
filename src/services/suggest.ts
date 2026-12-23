@@ -1,5 +1,4 @@
 import { CompletionRequest } from "../constants";
-import { truncate, collectXmlIds } from "../utils";
 import { CompletionItem } from "vscode";
 
 import type { XMLDocumentManager } from "../core/XMLDocumentManager";
@@ -14,6 +13,28 @@ import type {
   CompletionContext,
   CompletionItemProvider,
 } from "vscode";
+
+export function truncate(str: string, n: number){
+  return (str.length > n) ? str.substring(0, n-1) + "…" : str;
+}
+
+/**
+ * Scans the full XML document text and returns every xml:id value found.
+ * Supports both double-quoted and single-quoted attribute values.
+ * Used to provide IDREF completion suggestions (TEI convention: resp="#someId").
+ */
+function collectXmlIds(documentText: string): string[] {
+  const ids: string[] = [];
+  const idPattern = /xml:id\s*=\s*(?:"([^"]+)"|'([^']+)')/g;
+  let match: RegExpExecArray | null;
+  while ((match = idPattern.exec(documentText)) !== null) {
+    const id = match[1] ?? match[2];
+    if (id && !ids.includes(id)) {
+      ids.push(id);
+    }
+  }
+  return ids;
+}
 
 export class SalveCompletionProvider implements CompletionItemProvider {
   private getManagerForDocument: (

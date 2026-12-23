@@ -6,7 +6,7 @@ import type { XMLDocumentManager } from "../core/XMLDocumentManager";
 import type { ValidationResult, NodePath } from "../types";
 import type { SaxesAttributeNS, SaxesTag } from "@salve-iterum/saxes";
 import type { SchematronJob, SchematronResult } from "../workers/schematronWorker";
-import { matchPath, parseXPath } from "../utils";
+import { matchPath, parseXPath } from "../utils/xpath";
 
 // eslint-disable-next-line @typescript-eslint/naming-convention
 declare const __non_webpack_require__: NodeRequire;
