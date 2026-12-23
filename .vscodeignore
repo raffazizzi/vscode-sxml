@@ -12,5 +12,6 @@ src/**
 webpack.config.js
 node_modules
 *.md
+!CHANGELOG.md
 docs
 dist/web/test.js*
