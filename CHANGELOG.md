@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Schematron errors on attributes are now located reliably, including on prefixed attributes.
 - The status bar now says when Schematron could not run.
 - Formatting no longer hangs when a document ends with a newline.
+- Schemas with `$` or `^` in a pattern, such as OpenDocument, now load.
+- Patterns with escaped parentheses, such as MEI colour values, are now checked correctly.
+- Patterns with alternatives no longer accept values that only partly match. Some documents that passed by mistake will now show errors.
 
 ## [0.1.0]
 
