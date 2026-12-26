@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Errors are removed from the Problems panel when a file is closed.
 - Formatting no longer hangs when a document ends with a newline.
 - Schemas with `$` or `^` in a pattern, such as OpenDocument, now load.
+- Schemas with sample elements in an annotation, such as `<a:example>`, now load.
 - Patterns with escaped parentheses, such as MEI colour values, are now checked correctly.
 - Patterns with alternatives no longer accept values that only partly match. Some documents that passed by mistake will now show errors.
 
