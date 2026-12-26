@@ -117,7 +117,14 @@ suite("Scholarly XML Test Suite", async () => {
 		await vscode.commands.executeCommand("sxml.validate");
 		await waitFor(() => status.some(m => m.includes("could not be loaded")));
 		assert.strictEqual(status[status.length - 1], "$(error) RELAX NG schema could not be loaded");
-		assert.deepStrictEqual(popups, ["Could not parse RelaxNG schema."]);
+		assert.deepStrictEqual(popups, ["Could not load RELAX NG schema: file:///does-not-exist.rng"]);
+
+		status.length = popups.length = 0;
+		const notASchema = vscode.Uri.file(path.join(__dirname, testFolderLocation, "xi2.xml"));
+		await show(`<?xml-model href="${notASchema}" schematypens="http://relaxng.org/ns/structure/1.0"?>\n<root/>`);
+		await vscode.commands.executeCommand("sxml.validate");
+		await waitFor(() => status.some(m => m.includes("could not be loaded")));
+		assert.deepStrictEqual(popups, ["Could not parse RELAX NG schema."]);
 	})).timeout(15000);
 
 	test("Status bar keeps the active document's status when another one finishes", () => recordMessages(async (status) => {

@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Schematron errors on attributes are now located reliably, including on prefixed attributes.
 - The status bar now says when Schematron could not run.
 - The status bar no longer says that a document is valid when its schema could not be loaded, or when it has no schema.
+- The message about a schema that fails now says whether it could not be loaded, and from where, or could not be parsed.
 - Changes to local schemas are picked up without reloading the window. The validate command and reopening a document also reload schemas from the web.
 - Changing the Schematron link in a document and then changing it back no longer applies the wrong rules.
 - Schematron files from the web are no longer downloaded again at each validation and suggestion.

@@ -70,12 +70,16 @@ export class XMLDocumentManager {
     console.log(`Schema changed or new. Compiling grammar for ${uri}`);
     // Every file the schema is made of, so that changes to included ones are noticed too.
     const sources = new Map<string, string>();
+    let unreadable: string | undefined;
     try {
       const { pattern, schemaText } = await convertRNGToPattern(new URL(uri), {
         // salve's own loader can't read from VS Code's file systems.
         resourceLoader: {
           load: async (url: URL) => {
-            const text = await readText(url.toString());
+            const text = await readText(url.toString()).catch((err) => {
+              unreadable = url.toString();
+              throw err;
+            });
             sources.set(url.toString(), text);
             return { url, getText: async () => text };
           }
@@ -86,7 +90,9 @@ export class XMLDocumentManager {
       console.log(err);
       // It is tried again at each validation, but one message is enough.
       if (!(this.storedGrammar.uri === uri && this.schemaFailed)) {
-        window.showInformationMessage("Could not parse RelaxNG schema.");
+        window.showInformationMessage(
+          unreadable ? `Could not load RELAX NG schema: ${unreadable}` : "Could not parse RELAX NG schema."
+        );
       }
       this.storedGrammar = { uri };
     }
