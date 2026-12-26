@@ -14,7 +14,7 @@ Note it in the PR description. One line is enough:
 
 > This PR was written in part with the assistance of generative AI.
 
-Don't credit AI tools as commit co-authors (`Co-Authored-By:`, `Assisted-By:`, and similar trailers). Our CLA is an agreement between humans, and a co-author who can't sign it will block your PR.
+Don't credit AI tools as commit co-authors (`Co-Authored-By:`, `Assisted-By:`, and similar trailers). By contributing, you agree to release your work under this project's MIT license. Only a person can agree to that, so only people should be listed as authors.
 
 ## Reviews happen between humans
 
