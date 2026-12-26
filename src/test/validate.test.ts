@@ -3,6 +3,7 @@ import { join } from "path";
 import { convertRNGToPattern, DefaultNameResolver, Grammar } from "salve-annos";
 import { SaxesParser } from "@salve-iterum/saxes";
 import { Uri, workspace } from "vscode";
+import { ERR_VALID } from "../constants";
 import { XMLDocumentManager } from "../core/XMLDocumentManager";
 import { locateSchErrInXML } from "../services/validateSchematron";
 import { validateDocument } from "../services/validate";
@@ -34,6 +35,12 @@ suite("Entity error locations", () => {
     assert.ok(result);
     return { result, document };
   }
+
+  test("a wrong root element is invalid, not badly formed", async () => {
+    const { result } = await validate("<wrong/>", true, addressBook);
+    assert.strictEqual(result.errorType, ERR_VALID);
+    assert.strictEqual(result.errorCount, result.diagnostics.length);
+  });
 
   for (const schema of [false, true]) {
     const label = schema ? "with schema" : "without schema";

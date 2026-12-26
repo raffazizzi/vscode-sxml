@@ -60,12 +60,18 @@ function makeStatusMsg(msg: string, icon: string, sch = false, tail?: string) {
 
 async function validate(document: TextDocument) {
   const uri = document.uri.toString();
-  window.setStatusBarMessage("$(gear~spin) XML validation in progress...");
+  // The user may switch to another document before this is done: don't replace its status.
+  const setStatus = (msg: string) => {
+    if (window.activeTextEditor?.document.uri.toString() === uri) {
+      window.setStatusBarMessage(msg);
+    }
+  };
+  setStatus("$(gear~spin) XML validation in progress...");
 
   // If a validation is already running for this document, cancel it.
   if (validationControllers.has(uri)) {
     validationControllers.get(uri)?.abort();
-    window.setStatusBarMessage("");
+    setStatus("");
   }
   const controller = new AbortController();
   validationControllers.set(uri, controller);
@@ -107,7 +113,7 @@ async function validate(document: TextDocument) {
               if (!hasSch) tail = "No RELAX NG schema";
             }
         }
-        window.setStatusBarMessage(
+        setStatus(
           makeStatusMsg(msg, icon, hasSch, tail),
         );
         diagnosticCollection.set(document.uri, validationResult.diagnostics);
@@ -142,7 +148,7 @@ async function validate(document: TextDocument) {
             false,
           );
 
-          window.setStatusBarMessage(`${newMsg} Found ${totalErrors} errors.`);
+          setStatus(`${newMsg} Found ${totalErrors} errors.`);
         } else if (validationResult && !controller.signal.aborted) {
           // No result means that Schematron failed, so don't imply that it passed.
           if (!schValidationResult && validationResult.errorType !== ERR_WELLFORM) {
@@ -151,7 +157,7 @@ async function validate(document: TextDocument) {
           } else if (validationResult.errorType === NO_ERR) {
             msg = "XML is valid"; // Also when there is only a Schematron schema.
           }
-          window.setStatusBarMessage(makeStatusMsg(msg, icon, false, tail));
+          setStatus(makeStatusMsg(msg, icon, false, tail));
         }
       }
     }
@@ -265,7 +271,7 @@ export function activate(context: ExtensionContext) {
     }
   });
 
-  // Clear errors and status after closing file.
+  // Clear errors after closing file. Its status is cleared when the active editor changes.
   workspace.onDidCloseTextDocument((document) => {
     selectionProvider.clear(document);
     const uri = document.uri.toString();
@@ -273,7 +279,6 @@ export function activate(context: ExtensionContext) {
     if (documentManagers.delete(uri)) {
       validationControllers.get(uri)?.abort();
       diagnosticCollection.delete(document.uri);
-      window.setStatusBarMessage("");
     }
   });
 

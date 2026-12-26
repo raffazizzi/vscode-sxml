@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Schematron files from the web are no longer downloaded again at each validation and suggestion.
 - Elements are now suggested after an XInclude.
 - Errors are removed from the Problems panel when a file is closed.
+- The status bar no longer says that a document with the wrong root element is not well formed.
+- The status bar no longer shows the result of another document after switching between files.
 - Formatting no longer hangs when a document ends with a newline.
 - Schemas with `$` or `^` in a pattern, such as OpenDocument, now load.
 - Schemas with sample elements in an annotation, such as `<a:example>`, now load.

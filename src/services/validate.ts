@@ -260,15 +260,11 @@ function validateXml(
     });
 
     parser.on("end", () => {
-      if (!walker) return;
-      const result = walker.end();
-      if (result !== false) {
-        error = ERR_WELLFORM;
-        errorCount += result.length;
-        for (const err of result) {
-          console.log(`on end`);
-          console.log(err.toString());
-        }
+      // The schema still expects something, usually because the root element was wrong.
+      // That was already reported and counted, so this only makes sure that it isn't missed.
+      if (walker && walker.end() !== false && error === NO_ERR) {
+        error = ERR_VALID;
+        errorCount++;
       }
     });
 

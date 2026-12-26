@@ -110,6 +110,18 @@ suite("Scholarly XML Test Suite", async () => {
 		assert.deepStrictEqual(popups, ["Could not parse RelaxNG schema."]);
 	})).timeout(15000);
 
+	test("Status bar keeps the active document's status when another one finishes", () => recordMessages(async (status) => {
+		const sch = vscode.Uri.file(path.join(__dirname, testFolderLocation, "schtest.sch"));
+		const other = await show(`<?xml-model href="${sch}" schematypens="http://purl.oclc.org/dsdl/schematron"?>\n<p xmlns="http://www.tei-c.org/ns/1.0" prev="#none"/>`);
+		await vscode.commands.executeCommand("sxml.validate");
+		await show("<root/>");
+		await vscode.commands.executeCommand("sxml.validate");
+		// Schematron errors are reported for the first document, which is no longer active.
+		await waitFor(() => vscode.languages.getDiagnostics(other.document.uri).length > 0);
+		await waitFor(() => status.some(m => m.includes("No RELAX NG schema")));
+		assert.strictEqual(status[status.length - 1], "$(check) XML is well formed. No RELAX NG schema");
+	})).timeout(20000);
+
 	test("Schematron from the web is only downloaded once", async () => {
 		let requests = 0;
 		const server = createServer((_req, res) => {
