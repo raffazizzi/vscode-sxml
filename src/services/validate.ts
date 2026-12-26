@@ -76,8 +76,7 @@ function validateXml(
       if (nestedIncludeStack.length > 0) {
         xiURI = nestedIncludeStack[nestedIncludeStack.length - 1];
       }
-      const pathname = new URL(xiURI).pathname || "";
-      const uriToShow = pathname.split("/").pop() || xiURI;
+      const uriToShow = xiURI.split(/[?#]/)[0].split("/").pop() || xiURI;
       message = `${uriToShow}: ${msg}`;
       const document = workspace.textDocuments.find(doc => doc.uri.toString() === docUri);
       if (document) {
@@ -167,19 +166,21 @@ function validateXml(
         includeLocationStack.push({
           uri: getAttr("uri"),
           line: parseInt(getAttr("parent-line"), 10),
-          column: parseInt(getAttr("parent-col"), 10)
+          column: parseInt(getAttr("parent-col"), 10),
+          endLine: parseInt(getAttr("parent-end-line"), 10)
         });
       } else if (pi.target === "xml-xi-map-leave") {
         const justLeft = includeLocationStack.pop();
         if (justLeft) {
           // The adjustment is the number of lines in the resolved document up to this point,
-          // minus the original line number of the include tag. This gives the net lines added.
-          lineAdjustment = (parser.line) - justLeft.line;
+          // minus the original line number where the include ends. This gives the net lines added.
+          lineAdjustment = parser.line - justLeft.endLine;
         }
       } else if (pi.target === "xml-xi-error") {
-        let range = new Range(parser.line - 1, parseInt(getAttr("parent-start"), 10), parser.line - 1, parseInt(getAttr("parent-col"), 10));
-
-        diagnostics.push(new Diagnostic(range, "Could not resolve XInclude"));
+        error = ERR_VALID;
+        errorCount++;
+        const { lineNumber, startColumn, errorColumn, message } = reportError(parser.line - 1, parser.columnIndex, 0, "Could not resolve XInclude");
+        diagnostics.push(new Diagnostic(new Range(lineNumber, startColumn, lineNumber, errorColumn), message));
       } else if (pi.target === "xml-xi-nested-enter") {
         nestedIncludeStack.push(getAttr("uri"));
       } else if (pi.target === "xml-xi-nested-leave") {

@@ -4,7 +4,6 @@ import { CompletionItem } from "vscode";
 import type { XMLDocumentManager } from "../core/XMLDocumentManager";
 import type { NSDef } from "../types";
 import type { EnterStartTagEvent } from "salve-annos";
-import type { Ref } from "salve-annos/lib/salve/patterns";
 import type { SaxesTag, SaxesAttributeNS, SaxesAttributePlain } from "@salve-iterum/saxes";
 import type {
   TextDocument,
@@ -36,6 +35,12 @@ function collectXmlIds(documentText: string): string[] {
   return ids;
 }
 
+/** Whether the text ends inside a start tag, past the "<" and not in an attribute value. */
+function endsInStartTag(text: string): boolean {
+  // "<" can't appear in attribute values, but ">" can.
+  return /^<[^!?/"'>](?:[^"'>]|"[^"]*"|'[^']*')*$/.test(text.slice(text.lastIndexOf("<")));
+}
+
 export class SalveCompletionProvider implements CompletionItemProvider {
   private getManagerForDocument: (
     document: TextDocument,
@@ -63,7 +68,7 @@ export class SalveCompletionProvider implements CompletionItemProvider {
     let request = CompletionRequest.TAG;
 
     if (context.triggerCharacter === " ") {
-      if (textUntil.match(/<[^>]+$/)) {
+      if (endsInStartTag(textUntil)) {
         request = CompletionRequest.ATT;
       } else {
         // abort
@@ -90,7 +95,7 @@ export class SalveCompletionProvider implements CompletionItemProvider {
         return Promise.resolve(this.getIdRefCompletions(document));
       } else if (lineUntil.match(/="\s*$/)) {
         request = CompletionRequest.VAL;
-      } else if (textUntil.match(/<[^>]+$/)) {
+      } else if (endsInStartTag(textUntil)) {
         request = CompletionRequest.ATT;
       } else {
         // abort
@@ -117,10 +122,8 @@ export class SalveCompletionProvider implements CompletionItemProvider {
       CompletionRequest.TAG,
       true,
     );
-    // insertText is `name xmlns="...">...`; the root suggestion only has a label.
-    const tags = items.map(
-      (i) => String(i.insertText ?? i.label).split(">")[0]!,
-    );
+    // insertText is `name xmlns="...">...`
+    const tags = items.map((i) => String(i.insertText).split(">")[0]!);
     return Array.from(new Set(tags));
   }
 
@@ -169,73 +172,53 @@ export class SalveCompletionProvider implements CompletionItemProvider {
 
     const items: CompletionItem[] = [];
     const elementStack: SaxesTag[] = [];
-    let sawRoot: Boolean = false;
 
-    const showElementSuggestion = (node: SaxesTag) => {
-      if (!node && !sawRoot) {
-        // Suggest valid start elements
-        const start = <Ref>grammar.start;
-        const startEl = start.element.name.toJSON().name;
-        items.push(new CompletionItem(startEl, 24));
-      } else {
-        // TODO: Occasionally we get duplicated here from possible(). Why?
-        // For now, weed out dupes.
-        const possibilities = Array.from(walker.possible());
-        const els: EnterStartTagEvent[] = [];
-        for (const entry of possibilities) {
-          if (entry.name === "enterStartTag") {
-            const name = entry.namePattern.toJSON().name;
-            const ns = entry.namePattern.toJSON().ns;
-            const dupes = els.filter((e) => {
-              return (
-                e.namePattern.toJSON().name === name &&
-                e.namePattern.toJSON().ns === ns
-              );
-            });
-            if (dupes.length === 0) {
-              els.push(entry);
-            }
+    // node is the parent element, or undefined at the root.
+    const showElementSuggestion = (node?: SaxesTag) => {
+      // possible() repeats an element when several places in the content model allow it. That is
+      // normal in mixed content: text may be empty, so both this repetition and the next apply.
+      const tags = new Map<string, ReturnType<EnterStartTagEvent["namePattern"]["toJSON"]>>();
+      for (const entry of walker.possible()) {
+        if (entry.name !== "enterStartTag") continue;
+        const tag = entry.namePattern.toJSON();
+        const key = `{${tag.ns}}${tag.name}`;
+        if (!tags.has(key)) tags.set(key, tag);
+      }
+      // Namespace prefixes usable at the cursor; inner declarations win.
+      const inScope: Record<string, string> = Object.assign(
+        {},
+        ...elementStack.map((e) => e.ns),
+        node?.ns,
+      );
+      tags.forEach((tag) => {
+        const uri = tag.ns ?? "";
+        let prefix = "";
+        let xmlns = "";
+        let diffNs = "";
+        if (node && uri === node.uri) {
+          // Same namespace as the parent: write it the same way.
+          if (node.prefix) prefix = `${node.prefix}:`;
+        } else {
+          diffNs = node && uri ? ` ${uri}` : "";
+          if ((inScope[""] ?? "") !== uri) {
+            const declared = Object.keys(inScope).find(
+              (p) => p && inScope[p] === uri,
+            );
+            if (declared) prefix = `${declared}:`;
+            else xmlns = ` xmlns="${uri}"`;
           }
         }
-        // Namespace prefixes usable at the cursor; inner declarations win.
-        const inScope: Record<string, string> = Object.assign(
-          {},
-          ...elementStack.map((e) => e.ns),
-          node.ns,
-        );
-        els.forEach((entry) => {
-          if (entry.name === "enterStartTag") {
-            const tag = entry.namePattern.toJSON();
-            const uri = tag.ns ?? "";
-            let prefix = "";
-            let xmlns = "";
-            let diffNs = "";
-            if (uri === node.uri) {
-              // Same namespace as the parent: write it the same way.
-              if (node.prefix) prefix = `${node.prefix}:`;
-            } else {
-              diffNs = uri && ` ${uri}`;
-              if ((inScope[""] ?? "") !== uri) {
-                const declared = Object.keys(inScope).find(
-                  (p) => p && inScope[p] === uri,
-                );
-                if (declared) prefix = `${declared}:`;
-                else xmlns = ` xmlns="${uri}"`;
-              }
-            }
-            const ci = new CompletionItem(`${prefix}${tag.name}${diffNs}`, 24);
-            ci.insertText = `${prefix}${tag.name}${xmlns}></${prefix}${tag.name}>`;
-            ci.detail = truncate(tag.documentation, 20);
-            ci.documentation = tag.documentation;
-            ci.command = {
-              arguments: [0, -(`${prefix}${tag.name}`.length + 3)],
-              command: "sxml.translateCursor",
-              title: "Place cursor between tags",
-            };
-            items.push(ci);
-          }
-        });
-      }
+        const ci = new CompletionItem(`${prefix}${tag.name}${diffNs}`, 24);
+        ci.insertText = `${prefix}${tag.name}${xmlns}></${prefix}${tag.name}>`;
+        ci.detail = truncate(tag.documentation, 20);
+        ci.documentation = tag.documentation;
+        ci.command = {
+          arguments: [0, -(`${prefix}${tag.name}`.length + 3)],
+          command: "sxml.translateCursor",
+          title: "Place cursor between tags",
+        };
+        items.push(ci);
+      });
     };
 
     const showAttSuggestion = (
@@ -433,9 +416,6 @@ export class SalveCompletionProvider implements CompletionItemProvider {
         }
         if (!left) {
           fireEvent("leaveStartTag", []);
-        }
-        if (!sawRoot) {
-          sawRoot = true;
         }
         elementStack.push(node);
       });

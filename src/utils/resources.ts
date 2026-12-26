@@ -1,15 +1,14 @@
-import { Uri, window, workspace } from "vscode";
+import { Uri, workspace } from "vscode";
 
 /**
- * Resolves a schema (or XInclude) reference to an absolute URL, against baseUri or the active editor.
+ * Resolves a schema (or XInclude) reference to an absolute URL, against baseUri.
  * Returns undefined if the reference is relative and there is nothing to resolve it against.
  */
 export function normalizeSchemaUrl(schemaURL: string, baseUri?: string): string | undefined {
   // A Windows drive path (C:\x.rng) would otherwise parse as a URL with the scheme "c:".
   if (/^[a-z]:[\\/]/i.test(schemaURL)) return Uri.file(schemaURL).toString();
   try {
-    const base = baseUri ?? window.activeTextEditor?.document.uri.toString();
-    return new URL(schemaURL.replace(/\\/g, "/"), base).toString();
+    return new URL(schemaURL.replace(/\\/g, "/"), baseUri).toString();
   } catch {
     return undefined;
   }

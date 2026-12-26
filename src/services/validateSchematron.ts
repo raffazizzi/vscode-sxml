@@ -1,6 +1,6 @@
 import { ERR_SCH } from "../constants";
 import { SaxesParser } from "@salve-iterum/saxes";
-import { Diagnostic, Range, Uri, window } from "vscode";
+import { Diagnostic, Uri, window } from "vscode";
 
 import type { XMLDocumentManager } from "../core/XMLDocumentManager";
 import type { ValidationResult, NodePath } from "../types";
@@ -106,14 +106,20 @@ export async function validateWithSchematron(manager: XMLDocumentManager, signal
   const errorCount = errors ? errors.length : 0;
 
   try {
-    if (errors) {
+    if (errors?.length) {
+      const lineStarts = [0];
+      for (const eol of xmlSource.matchAll(/\r\n?|\n/g)) lineStarts.push(eol.index! + eol[0].length);
       for (const err of errors) {
         if (signal.aborted) return;
         const errLoc = await locateSchErrInXML(xmlSource, err.location);
         if (errLoc) {
           const [startLine, startColumn, endLine, endColumn] = errLoc;
-          const errorRange = new Range(startLine, startColumn, endLine, endColumn);
-          diagnostics.push(new Diagnostic(errorRange, err.text));
+          // xmlSource has XIncludes resolved, so its lines are not the document's.
+          const errorRange = manager.toDocumentRange(
+            lineStarts[startLine] + startColumn,
+            lineStarts[endLine] + endColumn
+          );
+          if (errorRange) diagnostics.push(new Diagnostic(errorRange, err.text));
         }
       }
     }

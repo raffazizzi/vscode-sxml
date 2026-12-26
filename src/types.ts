@@ -50,11 +50,12 @@ export interface XIncludeLocation {
   uri: string;
   line: number;
   column: number;
+  endLine: number; // the last line of the element, which may contain an xi:fallback
 }
 
 // A stretch of the document that is copied as is when XIncludes are resolved:
 // where it starts in the document, and in the resolved text.
-export type SourceSegment = { from: number; to: number };
+export type SourceSegment = { from: number; to: number; length: number };
 
 export type ValidationResult = {
   errorType: string,

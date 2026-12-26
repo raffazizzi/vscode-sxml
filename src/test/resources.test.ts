@@ -1,5 +1,4 @@
 import * as assert from "assert";
-import { commands } from "vscode";
 import { normalizeSchemaUrl } from "../utils/resources";
 
 suite("normalizeSchemaUrl", () => {
@@ -29,8 +28,7 @@ suite("normalizeSchemaUrl", () => {
     );
   });
 
-  test("relative path without a base or active editor → undefined", async () => {
-    await commands.executeCommand("workbench.action.closeAllEditors");
+  test("relative path without a base → undefined", () => {
     assert.strictEqual(normalizeSchemaUrl("tei.rng"), undefined);
   });
 

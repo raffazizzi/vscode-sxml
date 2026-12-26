@@ -5,7 +5,8 @@ import { window, workspace } from "vscode";
 import type { StoredSchematron, XmlModelPI } from "../types";
 import type { TextDocument } from "vscode";
 
-const XML_MODEL_PI = /<\?xml-model\s[\s\S]*?\?>/g;
+// Matches comments and CDATA sections too, so that a PI inside them is skipped.
+const XML_MODEL_PI = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?xml-model\s[\s\S]*?\?>/g;
 
 // Read one pseudo-attribute out of a single PI. Values may be quoted either way
 function pseudoAtt(pi: string, name: string): string | undefined {
@@ -15,7 +16,7 @@ function pseudoAtt(pi: string, name: string): string | undefined {
 
 // Parses every <?xml-model?> PI in the document into its pseudo-attributes
 export function parseXmlModelPIs(fileText: string): XmlModelPI[] {
-  return (fileText.match(XML_MODEL_PI) ?? []).map((pi) => ({
+  return (fileText.match(XML_MODEL_PI) ?? []).filter((m) => m.startsWith("<?")).map((pi) => ({
     href: pseudoAtt(pi, "href"),
     schematypens: pseudoAtt(pi, "schematypens"),
   }));

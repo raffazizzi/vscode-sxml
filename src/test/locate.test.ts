@@ -53,6 +53,12 @@ suite("locate.ts", () => {
       assert.strictEqual(pis[1].schematypens, SCHEMATRON_NS);
     });
 
+    test("skips PIs that are commented out or in a CDATA section", () => {
+      const pi = (href: string) => `<?xml-model href="${href}" schematypens="${RELAXNG_NS}"?>`;
+      const pis = parseXmlModelPIs(`<!-- ${pi("old.rng")} -->\n${pi("test.rng")}\n<root><![CDATA[${pi("sample.rng")}]]></root>`);
+      assert.deepStrictEqual(pis, [{ href: "test.rng", schematypens: RELAXNG_NS }]);
+    });
+
     test("accepts single-quoted values", () => {
       const pis = parseXmlModelPIs(`<?xml-model href='test.rng' schematypens='${RELAXNG_NS}'?>`);
       assert.deepStrictEqual(pis[0], { href: "test.rng", schematypens: RELAXNG_NS });

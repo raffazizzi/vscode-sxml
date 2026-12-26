@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changing the Schematron link in a document and then changing it back no longer applies the wrong rules.
 - Schematron files from the web are no longer downloaded again at each validation and suggestion.
 - Elements are now suggested after an XInclude.
+- The elements a document can start with are now suggested when the schema allows more than one, as TEI does, and are inserted with their namespace.
+- Attribute names are no longer suggested when typing a space inside an attribute value.
+- An `<?xml-model?>` that is commented out is no longer used.
+- Schematron errors are now on the right line in documents with XIncludes.
+- Errors after an `<xi:include>` with an `<xi:fallback>` are now on the right line, and such includes also work inside included files.
+- An XInclude that can't be resolved is now counted as an error, instead of leaving the document valid, and is reported on the right line.
+- Relative links in XIncludes are now resolved against the file that contains them.
 - Errors are removed from the Problems panel when a file is closed.
 - The status bar no longer says that a document with the wrong root element is not well formed.
 - The status bar no longer shows the result of another document after switching between files.

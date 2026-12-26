@@ -1,6 +1,8 @@
 import * as assert from "assert";
 import * as path from "path";
-import { Uri, workspace } from "vscode";
+import { mkdtempSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { CancellationTokenSource, CompletionTriggerKind, Uri, workspace } from "vscode";
 import { XMLDocumentManager } from "../core/XMLDocumentManager";
 import { SalveCompletionProvider, truncate } from "../services/suggest";
 
@@ -88,6 +90,67 @@ suite("getElementTagsAt", () => {
       await tagsAt('<root xmlns="urn:main"><math xmlns="urn:math">|x</math></root>'),
       ["math", "mi", 'p xmlns="urn:main"', 'plain xmlns=""'],
     );
+  });
+});
+
+suite("provideCompletionItems", () => {
+  const rng = `<grammar xmlns="http://relaxng.org/ns/structure/1.0" ns="urn:main">
+      <start><choice><ref name="a"/><ref name="b"/></choice></start>
+      <define name="a"><element name="a"><optional><attribute name="n" ns=""/></optional><optional><attribute name="rend" ns=""/></optional></element></define>
+      <define name="b"><element name="b"><zeroOrMore><choice><text/><element name="c"><empty/></element></choice></zeroOrMore></element></define>
+    </grammar>`;
+  let dir: string;
+  suiteSetup(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "sxml-"));
+    writeFileSync(path.join(dir, "choice.rng"), rng);
+  });
+  suiteTeardown(() => rmSync(dir, { recursive: true }));
+
+  // "|" marks the cursor, just after the trigger character.
+  async function suggestAt(marked: string) {
+    const pi = `<?xml-model href="${Uri.file(path.join(dir, "choice.rng"))}" schematypens="http://relaxng.org/ns/structure/1.0"?>\n`;
+    const offset = pi.length + marked.indexOf("|");
+    const document = await workspace.openTextDocument({
+      language: "xml",
+      content: pi + marked.replace("|", ""),
+    });
+    const manager = new XMLDocumentManager();
+    const provider = new SalveCompletionProvider(async (doc) => {
+      await manager.updateDocument(doc);
+      return manager;
+    });
+    const items = await provider.provideCompletionItems(
+      document,
+      document.positionAt(offset),
+      new CancellationTokenSource().token,
+      {
+        triggerKind: CompletionTriggerKind.TriggerCharacter,
+        triggerCharacter: marked[marked.indexOf("|") - 1],
+      },
+    );
+    return items.map((i) => String(i.insertText)).sort();
+  }
+
+  test("suggests every root element the schema allows, with its namespace", async () => {
+    assert.deepStrictEqual(await suggestAt("<|"), [
+      'a xmlns="urn:main"></a>',
+      'b xmlns="urn:main"></b>',
+    ]);
+  });
+
+  test("suggests an element once in mixed content", async () => {
+    assert.deepStrictEqual(await suggestAt('<b xmlns="urn:main"><|</b>'), ["c></c>"]);
+  });
+
+  test("suggests nothing after the root element", async () => {
+    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main"/>\n<|'), []);
+  });
+
+  test("suggests attributes in a start tag, but not in an attribute value", async () => {
+    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" |></a>'), ['n=""', 'rend=""']);
+    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" n="x > y" |></a>'), ['rend=""']);
+    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" rend="bold |"></a>'), []);
+    assert.deepStrictEqual(await suggestAt(`<a xmlns="urn:main" rend='bold |'></a>`), []);
   });
 });
 

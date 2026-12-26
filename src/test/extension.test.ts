@@ -144,6 +144,20 @@ suite("Scholarly XML Test Suite", async () => {
 		}
 	}).timeout(20000);
 
+	test("Schematron errors after an XInclude are on the right line", async () => {
+		const [sch, included] = ["schtest.sch", "xi.xml"].map(f => vscode.Uri.file(path.join(__dirname, testFolderLocation, f)));
+		const { document } = await show(`<?xml-model href="${sch}" schematypens="http://purl.oclc.org/dsdl/schematron"?>
+<root xmlns:xi="http://www.w3.org/2001/XInclude">
+<xi:include href="${included}"/>
+<p xmlns="http://www.tei-c.org/ns/1.0" prev="#none"/>
+</root>`);
+		await vscode.commands.executeCommand("sxml.validate");
+		await waitFor(() => vscode.languages.getDiagnostics(document.uri).length > 0);
+		for (const { range } of vscode.languages.getDiagnostics(document.uri)) {
+			assert.strictEqual(document.getText(range), 'prev="#none"');
+		}
+	}).timeout(20000);
+
 	test("Errors are removed when the file is closed", async () => {
 		const uri = vscode.Uri.file(path.join(__dirname, testFolderLocation, "rng_invalid.xml"));
 		// openTextDocument would keep the document open for a while after its editor is closed.

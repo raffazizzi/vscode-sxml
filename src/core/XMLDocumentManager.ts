@@ -3,7 +3,7 @@ import { resolveXIncludes } from "../services/xinclude";
 import { convertRNGToPattern, DefaultNameResolver } from "salve-annos";
 import { SaxesParser } from "@salve-iterum/saxes";
 import { isRemote, readText } from "../utils/resources";
-import { window } from "vscode";
+import { Range, window } from "vscode";
 
 import type { SourceSegment, StoredGrammar, StoredSchematron } from "../types";
 import type { Grammar } from "salve-annos";
@@ -23,7 +23,7 @@ export class XMLDocumentManager {
     // resolve XIncludes (NB the function checks settings to decide whether to actually resolve or not).
     if (this.document) {
       const segments: SourceSegment[] = [];
-      this.documentText = await resolveXIncludes(this.document.getText(), 0, segments);
+      this.documentText = await resolveXIncludes(this.document.getText(), this.document.uri.toString(), 0, segments);
       this.segments = segments;
     }
   }
@@ -35,6 +35,26 @@ export class XMLDocumentManager {
       if (from <= offset) shift = to - from;
     }
     return offset + shift;
+  }
+
+  /** Where a range of documentText is in the document. Anything from an XInclude is placed on its element. */
+  public toDocumentRange(start: number, end: number): Range | undefined {
+    if (!this.document) return;
+    let segment: SourceSegment = { from: 0, to: 0, length: Infinity };
+    let next: SourceSegment | undefined;
+    for (const s of this.segments) {
+      if (s.to > start) {
+        next = s;
+        break;
+      }
+      segment = s;
+    }
+    const shift = segment.from - segment.to;
+    // The include's element is what was left out between two segments.
+    const [from, to] = next && start >= segment.to + segment.length
+      ? [segment.from + segment.length, next.from]
+      : [start + shift, end + shift];
+    return new Range(this.document.positionAt(from), this.document.positionAt(to));
   }
 
   private async loadGrammar(): Promise<void> {

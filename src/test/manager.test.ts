@@ -1,9 +1,9 @@
 import * as assert from "assert";
-import { mkdtempSync, rmSync, writeFileSync } from "fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { Uri, WorkspaceEdit, Range, workspace } from "vscode";
-import { RELAXNG_NS, SCHEMATRON_NS } from "../constants";
+import { ERR_VALID, RELAXNG_NS, SCHEMATRON_NS } from "../constants";
 import { XMLDocumentManager } from "../core/XMLDocumentManager";
 import { validateDocument } from "../services/validate";
 
@@ -58,6 +58,68 @@ suite("XMLDocumentManager", () => {
     assert.strictEqual(await errors(), 0);
     await replaceAll(mainUri, main('<attribute name="required"/>'));
     assert.notStrictEqual(await errors(), 0, "change to the schema itself");
+  });
+
+  suite("XIncludes", () => {
+    const XI = 'xmlns:xi="http://www.w3.org/2001/XInclude"';
+
+    // Validates main.xml, which is not in the active editor: hrefs must not depend on that.
+    async function validate(...lines: string[]) {
+      write("s.rng", `<grammar xmlns="${RELAXNG_NS}"><start><element name="root"><ref name="ps"/></element></start>
+        <define name="ps"><zeroOrMore><choice><element name="p"><text/></element><element name="div"><ref name="ps"/></element></choice></zeroOrMore></define></grammar>`);
+      write("p.xml", "<p>\n\n</p>");
+      const text = [`<?xml-model href="s.rng" schematypens="${RELAXNG_NS}"?><root ${XI}>`, ...lines, "</root>"].join("\n");
+      const document = await workspace.openTextDocument(Uri.parse(write("main.xml", text)));
+      const manager = new XMLDocumentManager();
+      await manager.updateDocument(document);
+      const result = await validateDocument(manager, new AbortController().signal);
+      return {
+        manager,
+        document,
+        errors: result!.diagnostics.map(d => `${d.range.start.line}: ${d.message.split(" —")[0]}`),
+        result: result!,
+      };
+    }
+
+    test("finds errors after an include with an xi:fallback", async () => {
+      const { errors } = await validate(
+        '<xi:include href="p.xml">', "<xi:fallback>", '<xi:include href="p.xml"/>', "</xi:fallback>", "</xi:include>", "<bad/>",
+        '<xi:include', 'href="p.xml"/>', "<bad/>");
+      assert.deepStrictEqual(errors, ["6: tag not allowed here", "9: tag not allowed here"]);
+    });
+
+    test("replaces an include with an end tag inside an included file", async () => {
+      write("outer.xml", `<div ${XI}><p>once</p><xi:include href="p.xml"></xi:include></div>`);
+      const { errors, manager } = await validate('<xi:include href="outer.xml"/>');
+      assert.deepStrictEqual(errors, []);
+      assert.strictEqual(manager.documentText.split("once").length, 2);
+    });
+
+    test("a missing file is an error, on the line of its include", async () => {
+      const { errors, result } = await validate('<xi:include href="p.xml"/>', "<p/>", '  <xi:include href="none.xml"/>');
+      assert.deepStrictEqual(errors, ["3: none.xml: Could not resolve XInclude"]);
+      assert.strictEqual(result.errorType, ERR_VALID);
+      assert.strictEqual(result.errorCount, 1);
+      assert.strictEqual(result.diagnostics[0].range.start.character, 2);
+    });
+
+    test("resolves hrefs against the file they are in", async () => {
+      mkdirSync(join(dir, "sub"));
+      write("sub/outer.xml", `<div ${XI}><xi:include href="inner.xml"/><xi:include href="none.xml"/></div>`);
+      write("sub/inner.xml", "<p/>");
+      const { errors } = await validate('<xi:include href="sub/outer.xml"/>');
+      assert.deepStrictEqual(errors, ["1: none.xml: Could not resolve XInclude"]);
+    });
+
+    test("maps ranges of the resolved text back to the document", async () => {
+      const { manager, document } = await validate('<p>a</p><xi:include href="p.xml"/><p>b</p>', "<p>c</p>");
+      const map = (text: string) => {
+        const start = manager.documentText.indexOf(text);
+        return document.getText(manager.toDocumentRange(start, start + text.length));
+      };
+      for (const text of ["<root", "a</p>", "<p>b", "<p>c</p>"]) assert.strictEqual(map(text), text);
+      assert.strictEqual(map("<p>\n\n"), '<xi:include href="p.xml"/>');
+    });
   });
 
   test("follows the Schematron link when it changes back and forth", async () => {
