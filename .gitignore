@@ -28,3 +28,4 @@ node_modules
 # Exceptions: Do NOT ignore these specific files
 !README.md
 !CHANGELOG.md
+!AI_POLICY.md
