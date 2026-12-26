@@ -152,8 +152,18 @@ You can read the change log [here](https://github.com/raffazizzi/vscode-sxml/blo
 
 ## Contributions
 
+If you are interested in contributing, please read the [AI POLICY](https://github.com/raffazizzi/vscode-sxml/blob/main/AI_POLICY.md).
+
 Like this extension? [Star it on GitHub](https://github.com/raffazizzi/vscode-sxml/stargazers)!
 
 Do you have an idea or suggestion? [Open a feature request](https://github.com/raffazizzi/vscode-sxml/issues).
 
 Found something wrong? [File an issue](https://github.com/raffazizzi/vscode-sxml/issues).
+
+## AI Usage Statement
+
+Since version 1.0.0, we make use of generative AI to assist in the development of the extension, with human direction and review. A qualified human-in-the-loop is always required. Humans review and fully understand all code they contribute and ensure that the contribution is at a level of quality that they are comfortable attaching to their name.
+
+For more information see the [AI POLICY](https://github.com/raffazizzi/vscode-sxml/blob/main/AI_POLICY.md).
+
+Acknowledgment: AI capabilities derive partly from programmers whose public work became training data; our open-source code output has depended on proprietary AI infrastructure.
