@@ -1,4 +1,5 @@
 import * as assert from "assert";
+import { readFileSync } from "fs";
 import { createServer } from "http";
 import type { AddressInfo } from "net";
 import * as path from "path";
@@ -54,20 +55,29 @@ suite("Scholarly XML Test Suite", async () => {
 	})
 
 	test("Validate a complex XML file with complex schema", async () => {
-		// open file
-		const uri = vscode.Uri.file(
-		  path.join(__dirname, testFolderLocation, "tei_all.xml")
-		);
-		const document = await vscode.workspace.openTextDocument(uri);
-		await vscode.window.showTextDocument(document);
-
-		await vscode.commands.executeCommand("sxml.validate").then( async () => {			
-			const ctx = context;
-			const diagnostics = ctx.subscriptions[0] as vscode.DiagnosticCollection;
+		const fixture = (name: string) => readFileSync(path.join(__dirname, testFolderLocation, name), "utf8");
+		// The schema is loaded from the TEI site, to test that and its current version. On GitHub
+		// it is served locally instead, so that the test doesn't depend on reaching the site.
+		const server = process.env.CI
+			? createServer((_req, res) => res.end(fixture("tei_all.rng"))).listen(0, "127.0.0.1")
+			: undefined;
+		try {
+			let content = fixture("tei_all.xml");
+			if (server) {
+				await new Promise((resolve) => server.once("listening", resolve));
+				const local = `http://127.0.0.1:${(server.address() as AddressInfo).port}/tei_all.rng`;
+				content = content.replace(/https:[^"]*\/tei_all\.rng/g, local);
+				assert.ok(content.includes(local), "the schema link was not replaced");
+			}
+			const { document } = await show(content);
+			await vscode.commands.executeCommand("sxml.validate");
+			const diagnostics = context.subscriptions[0] as vscode.DiagnosticCollection;
 			// expect errors
-			const d = await waitForDiagnostics(diagnostics, uri);
+			const d = await waitForDiagnostics(diagnostics, document.uri);
 			assert.ok(d.length > 0);
-		});
+		} finally {
+			server?.close();
+		}
 	}).timeout(30000);
 
 	// Collects status bar and information messages while fn runs.

@@ -26,7 +26,6 @@ jobs:
           cache: npm
       - run: npm ci
       # Also compiles the code and builds the extension. VS Code needs a display.
-      # One test loads the TEI schema from the web on purpose, so it fails if the TEI site is down.
       - run: xvfb-run -a npm test -- --code-version ${{ matrix.vscode }}
 
   web:
