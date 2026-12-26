@@ -158,6 +158,23 @@ suite("Scholarly XML Test Suite", async () => {
 		}
 	}).timeout(20000);
 
+	test("Accepting an xml:id suggestion completes the reference being typed", async () => {
+		for (const before of ["", "#target "]) {
+			const editor = await show(`<r><p xml:id="target"/>\n<p corresp="${before}"/></r>`);
+			const end = new vscode.Position(1, `<p corresp="${before}`.length);
+			editor.selection = new vscode.Selection(end, end);
+			await vscode.commands.executeCommand("type", { text: "#" });
+			const line = () => editor.document.lineAt(1).text;
+			const typed = line();
+			// Does nothing until the suggestions are shown.
+			for (let i = 0; i < 40 && line() === typed; i++) {
+				await sleep(100);
+				await vscode.commands.executeCommand("acceptSelectedSuggestion");
+			}
+			assert.strictEqual(line(), `<p corresp="${before}#target"/></r>`);
+		}
+	}).timeout(15000);
+
 	test("Errors are removed when the file is closed", async () => {
 		const uri = vscode.Uri.file(path.join(__dirname, testFolderLocation, "rng_invalid.xml"));
 		// openTextDocument would keep the document open for a while after its editor is closed.

@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Elements are now suggested after an XInclude.
 - The elements a document can start with are now suggested when the schema allows more than one, as TEI does, and are inserted with their namespace.
 - Attribute names are no longer suggested when typing a space inside an attribute value.
+- `xml:id` values are now suggested for every reference in a list, such as `corresp="#a #b"`, and accepting one no longer adds a second `#`.
+- Values are now suggested for attributes with a prefix, such as `xml:space`.
+- Attributes with a prefix are no longer suggested when the element already has them.
 - An `<?xml-model?>` that is commented out is no longer used.
 - Schematron errors are now on the right line in documents with XIncludes.
 - Errors after an `<xi:include>` with an `<xi:fallback>` are now on the right line, and such includes also work inside included files.

@@ -1,5 +1,5 @@
 import { CompletionRequest } from "../constants";
-import { CompletionItem } from "vscode";
+import { CompletionItem, Range } from "vscode";
 
 import type { XMLDocumentManager } from "../core/XMLDocumentManager";
 import type { NSDef } from "../types";
@@ -34,6 +34,9 @@ function collectXmlIds(documentText: string): string[] {
   }
   return ids;
 }
+
+// An unfinished attribute value with a "#" that starts a pointer: the value may be a list of them.
+const ID_REF = /=\s*(?:"(?:[^"<]*\s)?#[^"<]*|'(?:[^'<]*\s)?#[^'<]*)$/;
 
 /** Whether the text ends inside a start tag, past the "<" and not in an attribute value. */
 function endsInStartTag(text: string): boolean {
@@ -83,16 +86,16 @@ export class SalveCompletionProvider implements CompletionItemProvider {
       }
     } else if (context.triggerCharacter === "#") {
       // User typed # inside an attribute value — suggest xml:id references
-      if (lineUntil.match(/="#$/)) {
-        return Promise.resolve(this.getIdRefCompletions(document));
+      if (ID_REF.test(lineUntil)) {
+        return Promise.resolve(this.getIdRefCompletions(document, position));
       } else {
         return Promise.resolve([]);
       }
     } else if (context.triggerKind === 0) {
       // Manually invoked (Ctrl+Space)
-      // Check if cursor is inside an attribute value that starts with "#"
-      if (lineUntil.match(/="#[^"]*$/)) {
-        return Promise.resolve(this.getIdRefCompletions(document));
+      // Check if cursor is inside an attribute value with an xml:id reference
+      if (ID_REF.test(lineUntil)) {
+        return Promise.resolve(this.getIdRefCompletions(document, position));
       } else if (lineUntil.match(/="\s*$/)) {
         request = CompletionRequest.VAL;
       } else if (endsInStartTag(textUntil)) {
@@ -131,11 +134,16 @@ export class SalveCompletionProvider implements CompletionItemProvider {
    * Returns completion items for IDREF attributes (TEI convention: #id).
    * Scans the whole document for xml:id values and returns them prefixed with #.
    */
-  private getIdRefCompletions(document: TextDocument): CompletionItem[] {
+  private getIdRefCompletions(document: TextDocument, position: Position): CompletionItem[] {
     const ids = collectXmlIds(document.getText());
+    // Replace the reference typed so far. By default the "#" would be kept, as it isn't part of a word.
+    const lineUntil = document.lineAt(position.line).text.substring(0, position.character);
+    const typed = lineUntil.match(/#[^\s"'<]*$/)?.[0] ?? "";
+    const range = new Range(position.translate(0, -typed.length), position);
     return ids.map((id) => {
       const ci = new CompletionItem(`#${id}`, 24);
       ci.insertText = `#${id}`;
+      ci.range = range;
       ci.detail = "xml:id reference";
       ci.documentation = `Reference to element with xml:id="${id}"`;
       // filterText ensures VS Code matches against the full #id string
@@ -222,14 +230,14 @@ export class SalveCompletionProvider implements CompletionItemProvider {
     };
 
     const showAttSuggestion = (
-      excluded: Record<string, SaxesAttributeNS> | Record<string, string>,
+      existing: SaxesAttributeNS[],
     ) => {
       const possibilities = walker.possible().entries();
       for (const entry of possibilities) {
         if (entry[0].name === "attributeName") {
           const att = entry[0].namePattern.toJSON();
           if (
-            Object.keys(excluded).filter((e) => e === att.name).length === 0
+            !existing.some((e) => e.local === att.name && e.uri === (att.ns ?? ""))
           ) {
             let prefix = "";
             let newNs = "";
@@ -376,7 +384,7 @@ export class SalveCompletionProvider implements CompletionItemProvider {
         ) {
           switch (request) {
             case CompletionRequest.ATT:
-              showAttSuggestion(node.attributes);
+              showAttSuggestion(Object.values(node.attributes) as SaxesAttributeNS[]);
               break;
             case CompletionRequest.VAL:
               // fire last attribute before cursor
@@ -384,12 +392,9 @@ export class SalveCompletionProvider implements CompletionItemProvider {
               if (offset === attPos) {
                 // we need to rely on the stack
                 const att = attStack[attStack.length - 1];
-                if (att) {
-                  // check that att is an instance of SaxesAttributeNS to get the uri property,
-                  // otherwise set uri to empty string
-                  const uri =
-                    "uri" in att && typeof att.uri === "string" ? att.uri : "";
-                  fireEvent("attributeName", [uri, att.name]);
+                // Always the case, as the parser resolves namespaces.
+                if (att && "uri" in att) {
+                  fireEvent("attributeName", [att.uri, att.local]);
                 }
                 showValSuggestion();
               } else if (offset === parser.position - 2) {
@@ -398,7 +403,7 @@ export class SalveCompletionProvider implements CompletionItemProvider {
                 const atts = Object.entries(node.attributes);
                 const att = atts[atts.length - 1];
                 if (att) {
-                  fireEvent("attributeName", [att[1].uri, att[1].name]);
+                  fireEvent("attributeName", [att[1].uri, att[1].local]);
                 }
                 showValSuggestion();
               }

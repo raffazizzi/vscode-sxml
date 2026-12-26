@@ -96,7 +96,7 @@ suite("getElementTagsAt", () => {
 suite("provideCompletionItems", () => {
   const rng = `<grammar xmlns="http://relaxng.org/ns/structure/1.0" ns="urn:main">
       <start><choice><ref name="a"/><ref name="b"/></choice></start>
-      <define name="a"><element name="a"><optional><attribute name="n" ns=""/></optional><optional><attribute name="rend" ns=""/></optional></element></define>
+      <define name="a"><element name="a"><optional><attribute name="n" ns=""/></optional><optional><attribute name="rend" ns=""/></optional><optional><attribute name="xml:id"/></optional><optional><attribute name="xml:space"><choice><value>default</value><value>preserve</value></choice></attribute></optional></element></define>
       <define name="b"><element name="b"><zeroOrMore><choice><text/><element name="c"><empty/></element></choice></zeroOrMore></element></define>
     </grammar>`;
   let dir: string;
@@ -128,7 +128,7 @@ suite("provideCompletionItems", () => {
         triggerCharacter: marked[marked.indexOf("|") - 1],
       },
     );
-    return items.map((i) => String(i.insertText)).sort();
+    return items.map((i) => String(i.insertText ?? i.label)).sort();
   }
 
   test("suggests every root element the schema allows, with its namespace", async () => {
@@ -136,6 +136,24 @@ suite("provideCompletionItems", () => {
       'a xmlns="urn:main"></a>',
       'b xmlns="urn:main"></b>',
     ]);
+  });
+
+  test("doesn't suggest a prefixed attribute that is already there", async () => {
+    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" xml:id="i" |></a>'), ['n=""', 'rend=""', 'xml:space=""']);
+  });
+
+  test("suggests the values of a prefixed attribute", async () => {
+    for (const tag of ['<a xmlns="urn:main" xml:space="|"/>', '<a xmlns="urn:main" n="1" xml:space="|" rend="x"/>']) {
+      assert.deepStrictEqual(await suggestAt(tag), ["default", "preserve"], tag);
+    }
+  });
+
+  test("suggests xml:ids for each reference in a list", async () => {
+    const at = (value: string) => suggestAt(`<a xmlns="urn:main" xml:id="i" rend=${value}/>`);
+    for (const value of ['"#|"', '"#i #|"', '"http://example.org #|"', "'#i #|'"]) {
+      assert.deepStrictEqual(await at(value), ["#i"], value);
+    }
+    assert.deepStrictEqual(await at('"http://example.org/doc#|"'), [], "a reference to another document");
   });
 
   test("suggests an element once in mixed content", async () => {
@@ -147,8 +165,8 @@ suite("provideCompletionItems", () => {
   });
 
   test("suggests attributes in a start tag, but not in an attribute value", async () => {
-    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" |></a>'), ['n=""', 'rend=""']);
-    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" n="x > y" |></a>'), ['rend=""']);
+    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" |></a>'), ['n=""', 'rend=""', 'xml:id=""', 'xml:space=""']);
+    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" n="x > y" |></a>'), ['rend=""', 'xml:id=""', 'xml:space=""']);
     assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" rend="bold |"></a>'), []);
     assert.deepStrictEqual(await suggestAt(`<a xmlns="urn:main" rend='bold |'></a>`), []);
   });
