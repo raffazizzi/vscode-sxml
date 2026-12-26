@@ -17,8 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- ODD files are now checked by default.
-- The wrap shortcut is only active in XML, ODD, and PreTeXt files.
+- ODD files (`.odd`) now open as XML and are checked by default.
+- The wrap shortcut is only active in the languages that Scholarly XML checks.
+- Formatting now also works in languages added to `sxml.languagesToCheck`, like the new editing features.
 - Updated dependencies, including security fixes and stricter validation of xs:anyURI.
 
 ### Fixed

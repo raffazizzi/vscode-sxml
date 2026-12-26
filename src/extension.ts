@@ -210,10 +210,13 @@ export function activate(context: ExtensionContext) {
     .getConfiguration("sxml")
     .get("languagesToCheck") ?? ["xml"];
 
+  // For the conditions of the keyboard shortcuts in package.json.
+  commands.executeCommand("setContext", "sxml.languages", supportedLangs);
+
   // Set up formatter
   let formatter = new TEIXMLFormatterProvider();
   let selector: DocumentSelector = SUPPORTED_SCHEMES.flatMap((scheme) =>
-    ["xml", "odd", "pretext"].map((language) => ({ scheme, language })),
+    supportedLangs.map((language) => ({ scheme, language })),
   );
   const formatRegister = languages.registerDocumentFormattingEditProvider(
     selector,

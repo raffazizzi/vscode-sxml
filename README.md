@@ -128,11 +128,23 @@ Scholarly XML also works in the browser, on [vscode.dev](https://vscode.dev) and
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `sxml.languagesToCheck` | `["xml", "pretext", "odd"]` | Languages on which Scholarly XML is active. |
+| `sxml.languagesToCheck` | `["xml", "pretext", "odd"]` | Languages that Scholarly XML checks. See [Other file types](#other-file-types). |
 | `sxml.defaultSchemas` | PreTeXt and ODD schemas | RELAX NG schemas to use, by file extension, when a file has no `<?xml-model?>`. |
 | `sxml.schematronSupport` | `true` | Validate with Schematron. |
 | `sxml.xincludeSupport` | `true` | Resolve XIncludes before validation and suggestions. |
 | `sxml.xincludeDepth` | `50` | Maximum depth for nested XIncludes. |
+
+### Other file types
+
+Languages added to `sxml.languagesToCheck` are only checked once Scholarly XML has started. That happens when you open an XML file or run the validate command. Tag renaming also needs the `editor.linkedEditing` setting, which is only on by default for XML, ODD, and PreTeXt. Reload the window after changing the list.
+
+To avoid this, have VS Code open them as XML instead. For example, for `.xsl` files, add this to your VS Code settings:
+
+```json
+"files.associations": {
+  "*.xsl": "xml"
+}
+```
 
 ## Change log
 

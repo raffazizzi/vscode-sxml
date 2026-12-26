@@ -158,6 +158,29 @@ suite("Scholarly XML Test Suite", async () => {
 		}
 	}).timeout(20000);
 
+	test("ODD files open as XML", async () => {
+		const uri = vscode.Uri.file(path.join(__dirname, testFolderLocation, "test.odd"));
+		assert.strictEqual((await vscode.workspace.openTextDocument(uri)).languageId, "xml");
+	});
+
+	test("Editing features work in a language added to the settings", async () => {
+		const uri = vscode.Uri.file(path.join(__dirname, testFolderLocation, "added-language.xsl"));
+		const document = await vscode.workspace.openTextDocument(uri);
+		assert.strictEqual(document.languageId, "xsl");
+		const inChild = document.positionAt(document.getText().indexOf("child") + 1);
+
+		const edits = await vscode.commands.executeCommand<vscode.TextEdit[]>("vscode.executeFormatDocumentProvider", uri, { tabSize: 2, insertSpaces: true });
+		assert.ok(edits?.length, "formatting");
+
+		const linked = await vscode.commands.executeCommand<{ ranges: unknown[] }>("_executeLinkedEditingProvider", uri, inChild);
+		assert.strictEqual(linked?.ranges.length, 2, "tag renaming");
+
+		const [selection] = await vscode.commands.executeCommand<vscode.SelectionRange[]>("vscode.executeSelectionRangeProvider", uri, [inChild]);
+		const selected: string[] = [];
+		for (let s: vscode.SelectionRange | undefined = selection; s; s = s.parent) selected.push(document.getText(s.range));
+		assert.ok(selected.includes("<child><a>x</a></child>"), "expand selection");
+	});
+
 	test("Accepting an xml:id suggestion completes the reference being typed", async () => {
 		for (const before of ["", "#target "]) {
 			const editor = await show(`<r><p xml:id="target"/>\n<p corresp="${before}"/></r>`);

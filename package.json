@@ -42,6 +42,14 @@
 		"virtualWorkspaces": true
 	},
 	"contributes": {
+		"languages": [
+			{
+				"id": "xml",
+				"extensions": [
+					".odd"
+				]
+			}
+		],
 		"commands": [
 			{
 				"command": "sxml.validate",
@@ -73,18 +81,18 @@
 				"key": "ctrl+e",
 				"mac": "cmd+e",
 				"command": "sxml.wrapWithEl",
-				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
+				"when": "editorTextFocus && editorLangId in sxml.languages"
 			},
 			{
 				"key": "ctrl+alt+x",
 				"mac": "cmd+alt+x",
 				"command": "sxml.deleteTag",
-				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
+				"when": "editorTextFocus && editorLangId in sxml.languages"
 			},
 			{
 				"key": "ctrl+alt+d",
 				"command": "sxml.splitElement",
-				"when": "editorTextFocus && (editorLangId == xml || editorLangId == odd || editorLangId == pretext)"
+				"when": "editorTextFocus && editorLangId in sxml.languages"
 			}
 		],
 		"configuration": [
@@ -101,7 +109,7 @@
 							"pretext",
 							"odd"
 						],
-						"description": "Specify any additional languages on which Scholarly XML should activate."
+						"markdownDescription": "Languages that Scholarly XML checks. Languages added here are only checked once the extension has started, which happens when you open an XML file or run its validate command. To always check other files, use `#files.associations#` to open them as XML instead."
 					},
 					"sxml.defaultSchemas": {
 						"type": "object",
