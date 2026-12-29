@@ -44,16 +44,8 @@ export type TagInfo = {
   local: string;
   hasContext: boolean;
   name?: string;
-  line?: number;
-  column?: number;
+  end: number; // offset just after ">" in the start tag
 };
-
-export interface XIncludeLocation {
-  uri: string;
-  line: number;
-  column: number;
-  endLine: number; // the last line of the element, which may contain an xi:fallback
-}
 
 // A stretch of the document that is copied as is when XIncludes are resolved:
 // where it starts in the document, and in the resolved text.

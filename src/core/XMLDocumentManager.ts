@@ -31,7 +31,6 @@ export class XMLDocumentManager {
   private segments: SourceSegment[] = [];
   private linkProblem?: string;
   public documentText: string = "";
-  public uri?: Uri;
   public parser?: SaxesParser;
   public nameResolver?: DefaultNameResolver;
 
@@ -173,7 +172,6 @@ export class XMLDocumentManager {
 
   public async updateDocument(document: TextDocument): Promise<void> {
     this.document = document;
-    this.uri = document.uri;
 
     this.parser = new SaxesParser({ xmlns: true, position: true });
     this.nameResolver = new DefaultNameResolver();

@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An `<?xml-model?>` that is commented out is no longer used.
 - Schematron errors are now on the right line in documents with XIncludes.
 - Errors after an `<xi:include>` with an `<xi:fallback>` are now on the right line, and such includes also work inside included files.
+- Documents with an incomplete element around an XInclude are no longer reported as not well-formed.
 - An XInclude that can't be resolved is now counted as an error, instead of leaving the document valid, and is reported on the right line.
 - Relative links in XIncludes are now resolved against the file that contains them.
 - Errors are removed from the Problems panel when a file is closed.

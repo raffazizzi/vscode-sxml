@@ -49,11 +49,11 @@ suite("xinclude.ts", () => {
     assert.ok(result.length > 0);
   });
 
-  test("source map PIs present in output when include resolves", async () => {
+  test("PIs around the content are present in output when include resolves", async () => {
     const included = Uri.file(join(__dirname, "../../src/test/fixtures/xi2.xml"));
     const result = await resolveXIncludes(
       `<root xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="${included}"/></root>`);
-    assert.match(result, /<\?xml-xi-map-enter [^>]*\?><name>Nomen Falsum<error\/><\/name><\?xml-xi-map-leave\?>/);
+    assert.match(result, /<\?xml-xi-enter [^>]*\?><name>Nomen Falsum<error\/><\/name><\?xml-xi-leave\?>/);
   });
 
   test("readText fetches http URLs and rejects on HTTP errors", async () => {

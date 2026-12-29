@@ -23,7 +23,7 @@ export async function resolveXIncludes(xmlSource: string, baseUri?: string, dept
 
   // The xi:include being read, and how many are open: its xi:fallback may contain others,
   // which are replaced along with it.
-  let include = { href: undefined as string | undefined, start: 0, line: 0, column: 0 };
+  let include = { href: undefined as string | undefined, start: 0 };
   let openIncludes = 0;
 
   parser.on("opentag", (node: SaxesTag) => {
@@ -37,9 +37,7 @@ export async function resolveXIncludes(xmlSource: string, baseUri?: string, dept
     include = {
       href: (node.attributes.href as SaxesAttributeNS | undefined)?.value,
       // The parser is just past the ">" of the tag, and "<" can't appear inside it.
-      start: xmlSource.lastIndexOf("<", parser.position - 1),
-      line: parser.line,
-      column: parser.column
+      start: xmlSource.lastIndexOf("<", parser.position - 1)
     };
   });
 
@@ -51,13 +49,9 @@ export async function resolveXIncludes(xmlSource: string, baseUri?: string, dept
     outputParts.push(xmlSource.substring(lastPos, include.start));
     lastPos = parser.position;
 
-    // Wrap what replaces the include in processing instructions, for validate.ts to map errors back.
-    // Lines are only needed for the top-level document.
-    const { href, line, column } = include;
-    const endLine = parser.line;
-    const wrap = (content: string, uri = "") => depth > 0
-      ? `<?xml-xi-nested-enter uri="${uri}"?>${content}<?xml-xi-nested-leave?>`
-      : `<?xml-xi-map-enter uri="${uri}" parent-line="${line}" parent-col="${column}" parent-end-line="${endLine}"?>${content}<?xml-xi-map-leave?>`;
+    // Wrap what replaces the include in processing instructions, for validate.ts to name the file in errors.
+    const { href } = include;
+    const wrap = (content: string, uri = "") => `<?xml-xi-enter uri="${uri}"?>${content}<?xml-xi-leave?>`;
 
     if (!enabled || href === undefined) {
       outputParts.push(wrap(""));

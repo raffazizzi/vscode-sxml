@@ -1,13 +1,11 @@
 import * as assert from "assert";
 import { join } from "path";
-import { convertRNGToPattern, DefaultNameResolver, Grammar } from "salve-annos";
-import { SaxesParser } from "@salve-iterum/saxes";
+import { convertRNGToPattern, Grammar } from "salve-annos";
 import { Uri, workspace } from "vscode";
 import { ERR_VALID } from "../constants";
 import { XMLDocumentManager } from "../core/XMLDocumentManager";
 import { locateSchErrInXML } from "../services/validateSchematron";
 import { validateDocument } from "../services/validate";
-import { resolveXIncludes } from "../services/xinclude";
 
 suite("Entity error locations", () => {
   let grammar: Grammar;
@@ -26,10 +24,7 @@ suite("Entity error locations", () => {
   async function validate(text: string, schema: boolean, other?: Grammar) {
     const document = await workspace.openTextDocument({ language: "xml", content: text });
     const manager = new XMLDocumentManager();
-    manager.uri = document.uri;
-    manager.documentText = await resolveXIncludes(text);
-    manager.parser = new SaxesParser({ xmlns: true, position: true });
-    manager.nameResolver = new DefaultNameResolver();
+    await manager.updateDocument(document);
     manager.getGrammar = () => other ?? (schema ? grammar : undefined);
     const result = await validateDocument(manager, new AbortController().signal);
     assert.ok(result);

@@ -148,7 +148,7 @@ suite("XMLDocumentManager", () => {
     // Validates main.xml, which is not in the active editor: hrefs must not depend on that.
     async function validate(...lines: string[]) {
       write("s.rng", `<grammar xmlns="${RELAXNG_NS}"><start><element name="root"><ref name="ps"/></element></start>
-        <define name="ps"><zeroOrMore><choice><element name="p"><text/></element><element name="div"><ref name="ps"/></element></choice></zeroOrMore></define></grammar>`);
+        <define name="ps"><zeroOrMore><choice><element name="p"><text/></element><element name="div"><ref name="ps"/></element><element name="list"><element name="p"><text/></element><element name="end"><empty/></element></element></choice></zeroOrMore></define></grammar>`);
       write("p.xml", "<p>\n\n</p>");
       const text = [`<?xml-model href="s.rng" schematypens="${RELAXNG_NS}"?><root ${XI}>`, ...lines, "</root>"].join("\n");
       const document = await workspace.openTextDocument(Uri.parse(write("main.xml", text)));
@@ -175,6 +175,18 @@ suite("XMLDocumentManager", () => {
       const { errors, manager } = await validate('<xi:include href="outer.xml"/>');
       assert.deepStrictEqual(errors, []);
       assert.strictEqual(manager.documentText.split("once").length, 2);
+    });
+
+    test("an incomplete element that contains an include is reported on its start tag", async () => {
+      const { errors, result } = await validate("<list>", '<xi:include href="p.xml"/>', "</list>", "<bad/>");
+      assert.deepStrictEqual(errors, ["1: tag required", "4: tag not allowed here"]);
+      assert.strictEqual(result.errorType, ERR_VALID);
+    });
+
+    test("highlights the include that has the error, and the tag after an include on the same line", async () => {
+      write("bad.xml", "<bad/>");
+      const { result, document } = await validate('<xi:include href="p.xml"/><xi:include', 'href="bad.xml"/><bad/>');
+      assert.deepStrictEqual(result.diagnostics.map(d => document.getText(d.range)), ['<xi:include\nhref="bad.xml"/>', "<bad/>"]);
     });
 
     test("a missing file is an error, on the line of its include", async () => {
