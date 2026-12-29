@@ -39,21 +39,10 @@ export function findLinkProblem(fileText: string): string | undefined {
 }
 
 export function locateSchema(document: TextDocument): string | undefined {
-  const fileText = document.getText();
   const extKey = document.fileName.split(".").pop()!;
   const defaultSchemas = workspace.getConfiguration("sxml").get("defaultSchemas") as { [key: string]: string };
-
-  let schemaURL = defaultSchemas?.[extKey];
-
-  const association = findAssociation(fileText, RELAXNG_NS);
-
-  if (association?.href) schemaURL = association.href;
-
-  if (!schemaURL) return undefined;
-
-  const schema = schemaURL && normalizeSchemaUrl(schemaURL, document.uri.toString());
-
-  return schema;
+  const href = findAssociation(document.getText(), RELAXNG_NS)?.href || defaultSchemas?.[extKey];
+  return href ? normalizeSchemaUrl(href, document.uri.toString()) : undefined;
 }
 
 export function locateSchematron(document: TextDocument, rngURI?: string): StoredSchematron | undefined {
