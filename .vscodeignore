@@ -7,7 +7,6 @@ src/**
 .gitignore
 *.vsix
 **/tsconfig.json
-**/tslint.json
 **/*.map
 **/*.ts
 webpack.config.js
