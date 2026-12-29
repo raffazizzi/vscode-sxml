@@ -31,6 +31,8 @@ export class XMLDocumentManager {
   private segments: SourceSegment[] = [];
   private linkProblem?: string;
   public documentText: string = "";
+  /** The last message about Schematron rules that could not be used, until they work again. */
+  public schematronFailure?: string;
   public parser?: SaxesParser;
   public nameResolver?: DefaultNameResolver;
 

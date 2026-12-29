@@ -11,7 +11,8 @@ export interface SchematronResult {
   compiled?: string;
   errors?: Array<{ location: string; text: string }>;
   error?: string;
-  errorName?: string;
+  /** The error doesn't come from a mistake in the rules, so there is no need to show it. */
+  quiet?: boolean;
 }
 
 // All that is needed of a report (SVRL).
@@ -62,14 +63,29 @@ async function compile(schematronSource: string, embedded: boolean): Promise<str
   return JSON.stringify(SaxonJS.XPath.sefToJSON(compiled.firstChild, false));
 }
 
+function describe(error: Error): string {
+  return error.message
+    // This is a line of the XSLT made from the schema, which the user never sees.
+    .replace(/ on line \d+ in \S*NoStylesheetBaseURI/g, "")
+    // SaxonJS counts lines from 0 when it can't parse a file.
+    .replace(/ at line (\d+) column/, (_, line) => ` at line ${Number(line) + 1} column`);
+}
+
 async function run(job: SchematronJob): Promise<SchematronResult> {
+  let quiet = false;
   try {
-    if ("schematronSource" in job) return { compiled: await compile(job.schematronSource, job.embedded) };
-    const report = transform(JSON.parse(job.compiled), parse(job.xmlSource), { destination: "document" });
+    if ("schematronSource" in job) {
+      // Documents often link to their RELAX NG schema as Schematron too, even when it has no rules.
+      quiet = job.embedded && !/<([\w.-]+:)?(pattern|rule)[\s>]/.test(job.schematronSource);
+      return { compiled: await compile(job.schematronSource, job.embedded) };
+    }
+    quiet = true; // While the problem can only be in the document.
+    const source = parse(job.xmlSource);
+    quiet = false;
+    const report = transform(JSON.parse(job.compiled), source, { destination: "document" });
     return { errors: SaxonJS.XPath.evaluate(ERRORS, report, { resultForm: "array" }) };
-  } catch (_error) {
-    const error = _error as Error
-    return { error: error.message, errorName: error.name };
+  } catch (error) {
+    return { error: describe(error as Error), quiet };
   }
 }
 

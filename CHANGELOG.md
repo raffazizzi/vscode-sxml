@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Errors are positioned correctly after emoji and other characters outside the Basic Multilingual Plane.
 - Schematron errors on attributes are now located reliably, including on prefixed attributes.
 - The status bar now says when Schematron could not run.
+- A message now says what is wrong when a Schematron rule has a mistake.
 - The status bar no longer says that a document is valid when its schema could not be loaded, or when it has no schema.
 - The message about a schema that fails now says whether it could not be loaded, and from where, or could not be parsed.
 - The message about an `<?xml-model?>` without an `href` is clearer and no longer repeats while typing. There is now also one when `schematypens` is missing.

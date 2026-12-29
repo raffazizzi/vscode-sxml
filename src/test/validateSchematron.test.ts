@@ -2,7 +2,7 @@ import * as assert from "assert";
 import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { Range, Uri } from "vscode";
+import { Range, Uri, window } from "vscode";
 import * as workerThreads from "worker_threads";
 
 import type { XMLDocumentManager } from "../core/XMLDocumentManager";
@@ -34,8 +34,10 @@ suite("Schematron compiled schemas", function () {
   suiteTeardown(() => delete (globalThis as any).__non_webpack_require__);
   setup(() => { jobs = []; });
 
-  async function check(rawText: string, documentText = "<r><a/></r>", signal = new AbortController().signal) {
-    const manager = { documentText, getSchematron: () => ({ rawText }), toDocumentRange: () => new Range(0, 0, 0, 0) };
+  // The state is what the manager remembers between validations of a document.
+  async function check(rawText: string, documentText = "<r><a/></r>", signal = new AbortController().signal, embedded = false, state = {}) {
+    const getSchematron = () => ({ uri: "file:///dir/rules.sch", rawText, embedded });
+    const manager = Object.assign(state, { documentText, getSchematron, toDocumentRange: () => new Range(0, 0, 0, 0) });
     const result = await validateWithSchematron(manager as unknown as XMLDocumentManager, signal);
     return result?.diagnostics.map((d) => d.message);
   }
@@ -82,6 +84,37 @@ suite("Schematron compiled schemas", function () {
       assert.deepStrictEqual(await check(including), []);
     } finally {
       rmSync(dir, { recursive: true });
+    }
+  });
+
+  test("a mistake in a rule is shown once, until it changes", async () => {
+    const original = window.showInformationMessage;
+    const popups: string[] = [];
+    (window as any).showInformationMessage = async (message: string) => { popups.push(message); };
+    const start = "Schematron validation with rules.sch failed: ";
+    // What is shown for each schema in turn, for the same document.
+    async function shown(rawText: string, state: object, documentText?: string, embedded = false) {
+      popups.length = 0;
+      await check(rawText, documentText, undefined, embedded, state);
+      return popups.map((p) => p.replace(start, ""));
+    }
+    try {
+      const state = {};
+      const syntax = "Static error in XPath {not(@n =)}: Unexpected token ) at start of expression";
+      assert.deepStrictEqual(await shown(schema("@n ="), state), [syntax]);
+      assert.deepStrictEqual(await shown(schema("@n ="), state), [], "not repeated");
+      assert.deepStrictEqual(await shown(schema("xs:integer('z')"), state), ['Supplied value "z" is not a valid xs:integer']);
+      assert.deepStrictEqual(await shown(schema("@n"), state), [], "works");
+      assert.deepStrictEqual(await shown(schema("@n ="), state), [syntax], "broken again");
+      assert.deepStrictEqual(await shown("<schema>\n<a></b>\n</schema>", state), ["Unexpected close tag at line 2 column 7"]);
+      const [link] = await shown(schema("error((), '[x](command:y)')"), state);
+      assert.ok(link.includes("[x] (command:y)"), link);
+
+      assert.deepStrictEqual(await shown(schema("@n"), {}, "<r>&undeclared;</r>"), [], "a problem in the document");
+      const rng = '<element name="r" xmlns="http://relaxng.org/ns/structure/1.0"><text/></element>';
+      assert.deepStrictEqual(await shown(rng, {}, "<r/>", true), [], "a RELAX NG schema without rules");
+    } finally {
+      (window as any).showInformationMessage = original;
     }
   });
 });

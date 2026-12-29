@@ -113,13 +113,18 @@ export async function validateWithSchematron(manager: XMLDocumentManager, signal
   if (signal.aborted) return;
 
   if (result.error) {
-    // only report to user if error is not because of xml parsing (well-formedness)
-    if (result.errorName !== "XError") {
-      console.error('Schematron validation failed:', result.error);
-      window.showInformationMessage("Schematron validation failed.");
+    if (!result.quiet) {
+      const file = sch.uri?.split(/[?#]/)[0].split("/").pop();
+      // The space keeps VS Code from making links of [text](command:...), as the schema may come from anyone.
+      const failure = `Schematron validation with ${file} failed: ${result.error}`.replace(/\]\(/g, "] (");
+      console.error(failure);
+      // One message is enough until the reason changes, as the document is checked at each typing pause.
+      if (manager.schematronFailure !== failure) window.showInformationMessage(failure);
+      manager.schematronFailure = failure;
     }
     return;
   }
+  manager.schematronFailure = undefined;
 
   const errors = result.errors ?? [];
   const diagnostics: Diagnostic[] = [];
