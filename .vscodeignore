@@ -15,3 +15,6 @@ node_modules
 !CHANGELOG.md
 docs
 dist/web/test.js*
+# The README loads its images from GitHub.
+images/**
+!images/sxml_logo.png

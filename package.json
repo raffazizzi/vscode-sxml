@@ -54,11 +54,7 @@
 			{
 				"command": "sxml.validate",
 				"title": "Validate XML with associated RELAX NG schema.",
-				"category": "Scholarly XML",
-				"icon": {
-					"dark": "images/sxml_logo.svg",
-					"light": "images/sxml_logo.svg"
-				}
+				"category": "Scholarly XML"
 			},
 			{
 				"command": "sxml.wrapWithEl",
@@ -124,9 +120,6 @@
 					},
 					"sxml.xincludeSupport": {
 						"type": "boolean",
-						"additionalProperties": {
-							"type": "string"
-						},
 						"default": true,
 						"markdownDescription": "Toggle support for XInclude processing. If enabled, XIncludes will be resolved before validation and completion."
 					},
@@ -137,9 +130,6 @@
 					},
 					"sxml.schematronSupport": {
 						"type": "boolean",
-						"additionalProperties": {
-							"type": "string"
-						},
 						"default": true,
 						"markdownDescription": "Toggle support for Schematron validation."
 					}
