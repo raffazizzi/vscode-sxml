@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { CancellationTokenSource, CompletionTriggerKind, SnippetString, Uri, workspace } from "vscode";
 import { XMLDocumentManager } from "../core/XMLDocumentManager";
-import { SalveCompletionProvider, truncate } from "../services/suggest";
+import SalveCompletionProvider, { truncate } from "../services/suggest";
 
 suite("getElementTagsAt", () => {
   const schema = Uri.file(

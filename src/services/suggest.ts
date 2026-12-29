@@ -49,18 +49,10 @@ function endsInStartTag(text: string): boolean {
   return /^<[^!?/"'>](?:[^"'>]|"[^"]*"|'[^']*')*$/.test(text.slice(text.lastIndexOf("<")));
 }
 
-export class SalveCompletionProvider implements CompletionItemProvider {
-  private getManagerForDocument: (
-    document: TextDocument,
-  ) => Promise<XMLDocumentManager>;
-
+export default class SalveCompletionProvider implements CompletionItemProvider {
   constructor(
-    getManagerForDocument: (
-      document: TextDocument,
-    ) => Promise<XMLDocumentManager>,
-  ) {
-    this.getManagerForDocument = getManagerForDocument;
-  }
+    private getManagerForDocument: (document: TextDocument) => Promise<XMLDocumentManager>,
+  ) {}
 
   public provideCompletionItems(
     document: TextDocument,
@@ -423,5 +415,3 @@ export class SalveCompletionProvider implements CompletionItemProvider {
     return items;
   }
 }
-
-export default SalveCompletionProvider;
