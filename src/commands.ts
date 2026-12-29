@@ -1,6 +1,5 @@
 import { XMLname } from "./constants";
 import { commands, Range, Selection, window } from "vscode";
-import { Formatter, FormatterError } from "tei-xml-fmt";
 import { parseElements, findEnclosing, splitTags } from "./utils/elements";
 import type { Position, TextDocument, TextEditor } from "vscode";
 

@@ -1,5 +1,4 @@
 export const ERR_VALID = "ERR_VALID";
-export const ERR_SCH = "ERR_SCH";
 export const ERR_WELLFORM = "ERR_WELLFORM";
 export const ERR_SCHEMA = "ERR_SCHEMA";
 export const NO_ERR = "NO_ERR";

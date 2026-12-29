@@ -1,4 +1,3 @@
-import { ERR_SCH } from "../constants";
 import { SaxesParser } from "@salve-iterum/saxes";
 import { Diagnostic, Uri, window } from "vscode";
 
@@ -69,7 +68,7 @@ async function runSchematron(job: SchematronJob, signal: AbortSignal): Promise<S
   });
 }
 
-export async function validateWithSchematron(manager: XMLDocumentManager, signal: AbortSignal): Promise<ValidationResult | void> {
+export async function validateWithSchematron(manager: XMLDocumentManager, signal: AbortSignal): Promise<Omit<ValidationResult, "errorType"> | void> {
   if (signal.aborted) return;
 
   const sch = manager.getSchematron();
@@ -117,7 +116,6 @@ export async function validateWithSchematron(manager: XMLDocumentManager, signal
   }
 
   return {
-    errorType: ERR_SCH,
     errorCount: errors.length,
     diagnostics
   };

@@ -1,4 +1,3 @@
-import Schematron from 'node-xsl-schematron';
 import type { Grammar } from "salve-annos";
 import type { Diagnostic } from 'vscode';
 
@@ -12,13 +11,8 @@ export interface StoredGrammar {
 
 export interface StoredSchematron {
   uri?: string;
-  schematron?: typeof Schematron | null;
   rawText?: string
   embedded?: boolean
-}
-
-export interface GrammarStore {
-  [key: string]: StoredGrammar;
 }
 
 // A single <?xml-model?> processing instruction, with its pseudo-attributes parsed out.
@@ -43,7 +37,6 @@ export type TagInfo = {
   uri: string;
   local: string;
   hasContext: boolean;
-  name?: string;
   end: number; // offset just after ">" in the start tag
 };
 

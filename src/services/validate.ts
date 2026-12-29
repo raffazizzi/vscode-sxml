@@ -141,7 +141,6 @@ function validateXml(
       tagStack.push({
         uri: node.uri || "",
         local: node.local || "",
-        name: node.name,
         hasContext: nsDefinitions.length !== 0,
         end: parser.position
       });
