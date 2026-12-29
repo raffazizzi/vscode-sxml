@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The status bar now says when Schematron could not run.
 - The status bar no longer says that a document is valid when its schema could not be loaded, or when it has no schema.
 - The message about a schema that fails now says whether it could not be loaded, and from where, or could not be parsed.
+- The message about an `<?xml-model?>` without an `href` is clearer and no longer repeats while typing. There is now also one when `schematypens` is missing.
 - Links to files on a Windows network share that are written with four slashes, such as `file:////server/share/tei.rng`, now work.
 - Changes to local schemas are picked up without reloading the window. The validate command and reopening a document also reload schemas from the web.
 - Changing the Schematron link in a document and then changing it back no longer applies the wrong rules.

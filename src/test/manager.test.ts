@@ -125,6 +125,23 @@ suite("XMLDocumentManager", () => {
     assert.match(popups[0], /^Could not load RELAX NG schema.*part\.rng/);
   });
 
+  test("says what an xml-model lacks once, and again when that changes", async () => {
+    const manager = new XMLDocumentManager();
+    const popups: string[] = [];
+    const { showInformationMessage } = window;
+    (window as any).showInformationMessage = async (msg: string) => { popups.push(msg); };
+    try {
+      for (const atts of [`schematypens="${RELAXNG_NS}"`, 'href="test.rng"']) {
+        const document = await workspace.openTextDocument({ language: "xml", content: `<?xml-model ${atts}?><root/>` });
+        await manager.updateDocument(document);
+        await manager.updateDocument(document);
+      }
+    } finally {
+      Object.assign(window, { showInformationMessage });
+    }
+    assert.deepStrictEqual(popups.map((msg) => msg.match(/needs an? (\w+)/)?.[1]), ["href", "schematypens"]);
+  });
+
   suite("XIncludes", () => {
     const XI = 'xmlns:xi="http://www.w3.org/2001/XInclude"';
 

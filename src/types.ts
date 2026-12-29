@@ -25,6 +25,7 @@ export interface GrammarStore {
 export type XmlModelPI = {
   href?: string;
   schematypens?: string;
+  type?: string;
 };
 
 // XPath notation returned by node-xsl-schematron is in Clark notation.

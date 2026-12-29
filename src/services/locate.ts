@@ -1,6 +1,6 @@
 import { normalizeSchemaUrl } from "../utils/resources";
 import { RELAXNG_NS, SCHEMATRON_NS } from "../constants";
-import { window, workspace } from "vscode";
+import { workspace } from "vscode";
 
 import type { StoredSchematron, XmlModelPI } from "../types";
 import type { TextDocument } from "vscode";
@@ -19,12 +19,23 @@ export function parseXmlModelPIs(fileText: string): XmlModelPI[] {
   return (fileText.match(XML_MODEL_PI) ?? []).filter((m) => m.startsWith("<?")).map((pi) => ({
     href: pseudoAtt(pi, "href"),
     schematypens: pseudoAtt(pi, "schematypens"),
+    type: pseudoAtt(pi, "type"),
   }));
 }
 
 function findAssociation(fileText: string, schematypens: string): XmlModelPI | undefined {
   const pis = parseXmlModelPIs(fileText).filter((pi) => pi.schematypens === schematypens);
   return pis.find((pi) => pi.href) ?? pis[0];
+}
+
+/** What is missing from the document's <?xml-model?>s, as a message for the user. */
+export function findLinkProblem(fileText: string): string | undefined {
+  const relaxng = findAssociation(fileText, RELAXNG_NS);
+  if (relaxng && !relaxng.href) return "The RELAX NG <?xml-model?> needs an href with the schema's location.";
+  // DTDs and RELAX NG's compact syntax are told apart by their type instead (application/xml-dtd).
+  const untyped = parseXmlModelPIs(fileText).some((pi) => pi.href && !pi.schematypens && /^$|xml$/.test(pi.type ?? ""));
+  if (untyped) return "The <?xml-model?> needs a schematypens to say which kind of schema it links to.";
+  return undefined;
 }
 
 export function locateSchema(document: TextDocument): string | undefined {
@@ -36,12 +47,7 @@ export function locateSchema(document: TextDocument): string | undefined {
 
   const association = findAssociation(fileText, RELAXNG_NS);
 
-  if (association?.href) {
-    schemaURL = association.href;
-  } else if (association) {
-    console.log("Found xml-model but no href!");
-    window.showInformationMessage("Schema not associated correctly — make sure you're using href= in your <?xml-model?>");
-  }
+  if (association?.href) schemaURL = association.href;
 
   if (!schemaURL) return undefined;
 

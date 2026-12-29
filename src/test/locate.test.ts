@@ -1,6 +1,6 @@
 import * as assert from "assert";
 import * as vscode from "vscode";
-import { locateSchema, locateSchematron, parseXmlModelPIs } from "../services/locate";
+import { findLinkProblem, locateSchema, locateSchematron, parseXmlModelPIs } from "../services/locate";
 import { RELAXNG_NS, SCHEMATRON_NS } from "../constants";
 
 function fakeDoc(content: string, fileName = "test.xml"): vscode.TextDocument {
@@ -41,8 +41,8 @@ suite("locate.ts", () => {
     test("keeps each PI's href with its own schematypens", () => {
       const pis = parseXmlModelPIs(TWO_PIS_DIFFERENT);
       assert.strictEqual(pis.length, 2);
-      assert.deepStrictEqual(pis[0], { href: "test.rng", schematypens: RELAXNG_NS });
-      assert.deepStrictEqual(pis[1], { href: "other.sch", schematypens: SCHEMATRON_NS });
+      assert.deepStrictEqual(pis[0], { href: "test.rng", schematypens: RELAXNG_NS, type: "application/xml" });
+      assert.deepStrictEqual(pis[1], { href: "other.sch", schematypens: SCHEMATRON_NS, type: "application/xml" });
     });
 
     test("handles two PIs naming the same href", () => {
@@ -56,17 +56,17 @@ suite("locate.ts", () => {
     test("skips PIs that are commented out or in a CDATA section", () => {
       const pi = (href: string) => `<?xml-model href="${href}" schematypens="${RELAXNG_NS}"?>`;
       const pis = parseXmlModelPIs(`<!-- ${pi("old.rng")} -->\n${pi("test.rng")}\n<root><![CDATA[${pi("sample.rng")}]]></root>`);
-      assert.deepStrictEqual(pis, [{ href: "test.rng", schematypens: RELAXNG_NS }]);
+      assert.deepStrictEqual(pis, [{ href: "test.rng", schematypens: RELAXNG_NS, type: undefined }]);
     });
 
     test("accepts single-quoted values", () => {
       const pis = parseXmlModelPIs(`<?xml-model href='test.rng' schematypens='${RELAXNG_NS}'?>`);
-      assert.deepStrictEqual(pis[0], { href: "test.rng", schematypens: RELAXNG_NS });
+      assert.deepStrictEqual(pis[0], { href: "test.rng", schematypens: RELAXNG_NS, type: undefined });
     });
 
     test("accepts whitespace around =", () => {
       const pis = parseXmlModelPIs(`<?xml-model href = "test.rng"  schematypens = "${RELAXNG_NS}" ?>`);
-      assert.deepStrictEqual(pis[0], { href: "test.rng", schematypens: RELAXNG_NS });
+      assert.deepStrictEqual(pis[0], { href: "test.rng", schematypens: RELAXNG_NS, type: undefined });
     });
 
     test("reports a PI with no href", () => {
@@ -79,6 +79,23 @@ suite("locate.ts", () => {
     test("returns nothing when there is no xml-model PI", () => {
       assert.deepStrictEqual(parseXmlModelPIs(`<?xml version="1.0"?><root/>`), []);
     });
+  });
+
+  test("findLinkProblem says what an xml-model lacks", () => {
+    const noHref = "The RELAX NG <?xml-model?> needs an href with the schema's location.";
+    const noSchematypens = "The <?xml-model?> needs a schematypens to say which kind of schema it links to.";
+    const cases: [string, string | undefined][] = [
+      [`<?xml-model schematypens="${RELAXNG_NS}"?>`, noHref],
+      [`<?xml-model href="" schematypens="${RELAXNG_NS}"?>`, noHref],
+      [`<?xml-model href="test.rng"?>`, noSchematypens],
+      [`<?xml-model href="test.rng" schematypens="" type="application/xml"?>`, noSchematypens],
+      [`<?xml-model href="test.dtd" type="application/xml-dtd"?>`, undefined],
+      [`<?xml-model href="test.rnc" type="application/relax-ng-compact-syntax"?>`, undefined],
+      [`<!-- <?xml-model href="test.rng"?> -->`, undefined],
+      [TWO_PIS_DIFFERENT, undefined],
+      ["<root/>", undefined],
+    ];
+    for (const [text, expected] of cases) assert.strictEqual(findLinkProblem(text), expected, text);
   });
 
   suite("locateSchema", () => {

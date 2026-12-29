@@ -1,4 +1,4 @@
-import { locateSchema, locateSchematron } from "../services/locate";
+import { findLinkProblem, locateSchema, locateSchematron } from "../services/locate";
 import { resolveXIncludes } from "../services/xinclude";
 import { convertRNGToPattern, DefaultNameResolver } from "salve-annos";
 import { SaxesParser } from "@salve-iterum/saxes";
@@ -29,6 +29,7 @@ export class XMLDocumentManager {
   private storedGrammar: StoredGrammar = {};
   private storedSchematron: StoredSchematron = {};
   private segments: SourceSegment[] = [];
+  private linkProblem?: string;
   public documentText: string = "";
   public uri?: Uri;
   public parser?: SaxesParser;
@@ -70,6 +71,13 @@ export class XMLDocumentManager {
       ? [segment.from + segment.length, next.from]
       : [start + shift, end + shift];
     return new Range(this.document.positionAt(from), this.document.positionAt(to));
+  }
+
+  // One message is enough until the problem changes, as the document is checked at each typing pause.
+  private reportLinkProblem(): void {
+    const problem = this.document && findLinkProblem(this.document.getText());
+    if (problem && problem !== this.linkProblem) window.showInformationMessage(problem);
+    this.linkProblem = problem;
   }
 
   private async loadGrammar(): Promise<void> {
@@ -170,6 +178,7 @@ export class XMLDocumentManager {
     this.parser = new SaxesParser({ xmlns: true, position: true });
     this.nameResolver = new DefaultNameResolver();
     
+    this.reportLinkProblem();
     await this.setFullDocumentText();
     await this.loadGrammar();
     await this.loadSchematron();
