@@ -197,6 +197,22 @@ suite("XMLDocumentManager", () => {
       assert.strictEqual(result.diagnostics[0].range.start.character, 2);
     });
 
+    // The fixture is also for checking by eye: open it in VS Code to see these errors.
+    test("names the file that each error is in, also after a nested include", async () => {
+      const document = await workspace.openTextDocument(Uri.file(join(__dirname, "../../src/test/fixtures/test_xi.xml")));
+      const manager = new XMLDocumentManager();
+      await manager.updateDocument(document);
+      const result = await validateDocument(manager, new AbortController().signal);
+      const include = '<xi:include href="xi.xml"/>';
+      assert.deepStrictEqual(result!.diagnostics.map(d => [d.range.start.line + 1, document.getText(d.range), d.message.trim()]), [
+        [9, "<card>", 'tag required — "email"'],
+        [12, include, 'xi2.xml: tag not allowed here — "error"'],
+        [12, include, 'xi.xml: tag not allowed here — "place"'],
+        [12, include, 'xi.xml: tag not allowed here — "occupation"'],
+        [14, "<asd>", 'tag not allowed here — "asd"'],
+      ]);
+    });
+
     test("resolves hrefs against the file they are in", async () => {
       mkdirSync(join(dir, "sub"));
       write("sub/outer.xml", `<div ${XI}><xi:include href="inner.xml"/><xi:include href="none.xml"/></div>`);
