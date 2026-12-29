@@ -33,8 +33,7 @@ const nodeConfig = {
   },
   devtool: 'source-map',
   externals: {
-    vscode: 'commonjs vscode',
-    salve: 'salve'
+    vscode: 'commonjs vscode'
   },
   resolve: {
     extensions: ['.ts', '.js']
