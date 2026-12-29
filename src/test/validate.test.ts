@@ -133,40 +133,49 @@ suite("Schematron error locations", () => {
   // VS Code columns count UTF-16 code units; an astral character counts twice.
   const xml = '<root><!--😀😀--><item n="x"/></root>';
 
-  test("an element after emoji covers its name", async () => {
-    const loc = await locateSchErrInXML(xml, "/Q{}root[1]/Q{}item[1]");
-    const start = xml.indexOf("<item") + 1;
-    assert.deepStrictEqual(loc, [0, start, 0, start + "item".length]);
-  });
-
-  test("an attribute after emoji covers the attribute", async () => {
-    const loc = await locateSchErrInXML(xml, "/Q{}root[1]/Q{}item[1]/@Q{}n");
-    assert.deepStrictEqual(loc, [0, xml.indexOf('n="x"'), 0, xml.indexOf('n="x"') + 'n="x"'.length]);
-  });
-
-  async function locateAttr(source: string, attr: string, xpath = "/Q{}root[1]/Q{}item[1]/@Q{}n") {
-    const start = source.indexOf(attr);
-    assert.deepStrictEqual(await locateSchErrInXML(source, xpath), [0, start, 0, start + attr.length]);
+  // The text that the location covers.
+  function locate(source: string, xpath: string) {
+    const location = locateSchErrInXML(source, xpath);
+    return location && source.slice(...location);
   }
 
-  test("an attribute value with entities covers the attribute", () =>
-    locateAttr('<root><item n="a&amp;b"/></root>', 'n="a&amp;b"'));
-
-  test("an attribute with spaces around = covers the attribute", () =>
-    locateAttr("<root><item n = 'x'/></root>", "n = 'x'"));
-
-  test("a prefixed attribute covers the attribute", () =>
-    locateAttr('<root xmlns:p="urn:p"><item p:n="x"/></root>', 'p:n="x"',
-               "/Q{}root[1]/Q{}item[1]/@Q{urn:p}n"));
-
-  test("an attribute spanning lines starts on its first line", async () => {
-    const source = '<root><item n="a\nb"/></root>';
-    assert.deepStrictEqual(await locateSchErrInXML(source, "/Q{}root[1]/Q{}item[1]/@Q{}n"),
-                           [0, source.indexOf("n="), 1, 2]);
+  test("an element after emoji covers its name", () => {
+    const start = xml.indexOf("<item") + 1;
+    assert.deepStrictEqual(locateSchErrInXML(xml, "/Q{}root[1]/Q{}item[1]"), [start, start + "item".length]);
   });
 
-  test("an attribute missing on the matched element is not found", async () => {
-    const source = '<root><item n="x"/><item/></root>';
-    assert.strictEqual(await locateSchErrInXML(source, "/Q{}root[1]/Q{}item[2]/@Q{}n"), null);
+  test("an attribute after emoji covers the attribute", () => {
+    const start = xml.indexOf('n="x"');
+    assert.deepStrictEqual(locateSchErrInXML(xml, "/Q{}root[1]/Q{}item[1]/@Q{}n"), [start, start + 'n="x"'.length]);
+  });
+
+  test("the document node covers the root element's name", () => {
+    assert.deepStrictEqual(locateSchErrInXML("<!-- <a> -->\n<root><item/></root>", "/"), [14, 18]);
+  });
+
+  test("a name before a line break covers only the name", () => {
+    for (const eol of ["\n", "\r\n"]) {
+      assert.strictEqual(locate(`<root><item${eol} n="x"/></root>`, "/Q{}root[1]/Q{}item[1]"), "item");
+    }
+  });
+
+  test("the index counts siblings with the same name", () => {
+    const start = '<root><item/><other/><item n="x"/></root>'.lastIndexOf("item");
+    assert.deepStrictEqual(locateSchErrInXML('<root><item/><other/><item n="x"/></root>', "/Q{}root[1]/Q{}item[2]"), [start, start + 4]);
+  });
+
+  for (const [label, attr, source, ns] of [
+    ["with entities", 'n="a&amp;b"', '<root><item n="a&amp;b"/></root>', ""],
+    ["with spaces around =", "n = 'x'", "<root><item n = 'x'/></root>", ""],
+    ["with a prefix", 'p:n="x"', '<root xmlns:p="urn:p"><item p:n="x"/></root>', "urn:p"],
+    ["spanning lines", 'n="a\nb"', '<root><item n="a\nb"/></root>', ""],
+  ]) {
+    test(`an attribute ${label} covers the attribute`, () => {
+      assert.strictEqual(locate(source, `/Q{}root[1]/Q{}item[1]/@Q{${ns}}n`), attr);
+    });
+  }
+
+  test("an attribute missing on the matched element is not found", () => {
+    assert.strictEqual(locate('<root><item n="x"/><item/></root>', "/Q{}root[1]/Q{}item[2]/@Q{}n"), undefined);
   });
 });

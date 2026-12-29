@@ -4,7 +4,7 @@ import { Diagnostic, Uri, window } from "vscode";
 
 import type { XMLDocumentManager } from "../core/XMLDocumentManager";
 import type { ValidationResult, NodePath } from "../types";
-import type { SaxesAttributeNS, SaxesTag } from "@salve-iterum/saxes";
+import type { SaxesTagNS } from "@salve-iterum/saxes";
 import type { SchematronJob, SchematronResult } from "../workers/schematronWorker";
 import { matchPath, parseXPath } from "../utils/xpath";
 
@@ -101,27 +101,15 @@ export async function validateWithSchematron(manager: XMLDocumentManager, signal
     return;
   }
 
-  const errors = result.errors;
+  const errors = result.errors ?? [];
   const diagnostics: Diagnostic[] = [];
-  const errorCount = errors ? errors.length : 0;
 
   try {
-    if (errors?.length) {
-      const lineStarts = [0];
-      for (const eol of xmlSource.matchAll(/\r\n?|\n/g)) lineStarts.push(eol.index! + eol[0].length);
-      for (const err of errors) {
-        if (signal.aborted) return;
-        const errLoc = await locateSchErrInXML(xmlSource, err.location);
-        if (errLoc) {
-          const [startLine, startColumn, endLine, endColumn] = errLoc;
-          // xmlSource has XIncludes resolved, so its lines are not the document's.
-          const errorRange = manager.toDocumentRange(
-            lineStarts[startLine] + startColumn,
-            lineStarts[endLine] + endColumn
-          );
-          if (errorRange) diagnostics.push(new Diagnostic(errorRange, err.text));
-        }
-      }
+    for (const err of errors) {
+      // xmlSource has XIncludes resolved, so its offsets are not the document's.
+      const location = locateSchErrInXML(xmlSource, err.location);
+      const range = location && manager.toDocumentRange(...location);
+      if (range) diagnostics.push(new Diagnostic(range, err.text));
     }
   } catch (error) {
     console.error('Could not map Schematron results to the document:', error);
@@ -130,132 +118,70 @@ export async function validateWithSchematron(manager: XMLDocumentManager, signal
 
   return {
     errorType: ERR_SCH,
-    errorCount,
+    errorCount: errors.length,
     diagnostics
   };
 }
 
-export async function locateSchErrInXML(xml: string, xpath: string): Promise<[number, number, number, number] | null> {
-  // gives the xpath expression, finds the line number using saxes parser
+/** Offsets in xml of what the XPath points to: an element's name in its start tag, or a whole attribute. */
+export function locateSchErrInXML(xml: string, xpath: string): [number, number] | undefined {
   const steps = parseXPath(xpath);
+  const attributeStep = steps[steps.length - 1]?.isAttribute ? steps.pop() : undefined;
   const parser = new SaxesParser({ xmlns: true, position: true });
 
-  const pathStack: NodePath[] = [];
-  const siblingCountStack: Record<string, number>[] = [];
+  const path: NodePath[] = [];
+  const siblingCounts: Record<string, number>[] = [{}];
+  // Attributes of the element being opened, by name as written.
+  let attributes: Record<string, [number, number]> = {};
+  let found: [number, number] | undefined;
 
-  let currentTagName: string | null = null;
-  let tagStartPos: { line: number; column: number } | null = null;
-  // Attributes of the element being opened, by name as written; reset at each start tag.
-  let attributePositions: {
-    [key: string]: { startLine: number; startCol: number; endLine: number; endCol: number };
-  } = {};
-
-  return new Promise((resolve, reject) => {
-    let found = false;
-
-    parser.on("opentagstart", (tag) => {
-      currentTagName = null;
-      attributePositions = {};
-      // parser.columnIndex (UTF-16, like VS Code) is just past the character
-      // that ends the name, so this lands on the first character of the name.
-      tagStartPos = { line: parser.line - 1, column: parser.columnIndex - tag.name.length - 1};
-      siblingCountStack.push({});
-    });
-
-    parser.on("attribute", (attr) => {
-      if (!attr.prefix && attr.local === "xmlns") return;
-      const name =
-        attr.prefix !== undefined && attr.prefix !== "" ? `${attr.prefix}:${attr.local}` : attr.local;
-      // Measure the attribute in the source: attr.value has entities expanded
-      // and whitespace normalized, and there may be spaces around "=".
-      const end = parser.position; // just past the closing quote
-      let i = xml.lastIndexOf(xml[end - 1], end - 2) - 1; // before the opening quote
-      while (/[\s=]/.test(xml[i])) i--;
-      const start = i + 1 - name.length;
-      const lines = xml.slice(start, end).split(/\r\n?|\n/);
-      const endLine = parser.line - 1;
-      const endCol = parser.columnIndex;
-      const startCol = lines.length === 1
-        ? endCol - (end - start)
-        : start - (Math.max(xml.lastIndexOf("\n", start - 1), xml.lastIndexOf("\r", start - 1)) + 1);
-
-      attributePositions[name] = { startLine: endLine - (lines.length - 1), startCol, endLine, endCol };
-    });
-
-    parser.on("opentag", (tag: SaxesTag) => {
-      if (found) return;
-
-      const ns = tag.uri ?? "";
-      const local = tag.local;
-      currentTagName = tag.name;
-
-      const parentSiblings = siblingCountStack[siblingCountStack.length - 2];
-      const key = `${ns || ""}|${local}`;
-      if (parentSiblings) {
-        parentSiblings[key] = (parentSiblings[key] ?? 0) + 1;
-      }
-
-      const index = parentSiblings?.[key] ?? 1;
-      pathStack.push({ ns, local: local || "", index });
-
-      if (steps.length === 0) {
-        // Document-node location ("/"): anchor on the root element
-        if (tagStartPos && currentTagName) {
-          found = true;
-          const startLine = tagStartPos.line;
-          const startCol = tagStartPos.column;
-          resolve([startLine, startCol, startLine, startCol + currentTagName.length]);
-        }
-        return;
-      }
-
-      const lastStep = steps[steps.length - 1];
-
-      if (
-        pathStack.length === steps.length &&
-        !lastStep.isAttribute &&
-        matchPath(pathStack, steps)
-      ) {
-        found = true;
-        if (tagStartPos && currentTagName) {
-          const startLine = tagStartPos.line;
-          const startCol = tagStartPos.column;
-          const endLine = tagStartPos.line;
-          const endCol = tagStartPos.column + currentTagName.length;
-          resolve([startLine, startCol, endLine, endCol]);
-        } else {
-          resolve(null); // fallback
-        }
-      }
-
-      // Handle attribute path
-      if (
-        lastStep?.isAttribute &&
-        pathStack.length === steps.length - 1 &&
-        matchPath(pathStack, steps.slice(0, -1))
-      ) {
-        // Namespaces are only resolved once the start tag is complete.
-        const attr = Object.values(tag.attributes as Record<string, SaxesAttributeNS>)
-          .find(a => (a.uri ?? "") === lastStep.name.namespace && a.local === lastStep.name.local);
-        const pos = attr && attributePositions[attr.name];
-        if (pos) {
-          found = true;
-          resolve([pos.startLine, pos.startCol, pos.endLine, pos.endCol]);
-        }
-      }
-    });
-
-    parser.on("closetag", () => {
-      pathStack.pop();
-      siblingCountStack.pop();
-    });
-
-    parser.on("error", reject);
-
-    parser.on("end", () => {
-      if (!found) resolve(null);
-    });
-
-    parser.write(xml).close();
+  parser.on("opentagstart", () => {
+    attributes = {};
   });
+
+  parser.on("attribute", ({ name }) => {
+    // Measure the attribute in the source: its value has entities expanded
+    // and whitespace normalized, and there may be spaces around "=".
+    const end = parser.position; // just past the closing quote
+    let i = xml.lastIndexOf(xml[end - 1], end - 2) - 1; // before the opening quote
+    while (/[\s=]/.test(xml[i])) i--;
+    attributes[name] = [i + 1 - name.length, end];
+  });
+
+  parser.on("opentag", (tag: SaxesTagNS) => {
+    if (found) return;
+
+    const { uri: ns, local } = tag;
+    const counts = siblingCounts[siblingCounts.length - 1];
+    const key = `${ns}|${local}`;
+    counts[key] = (counts[key] ?? 0) + 1;
+    path.push({ ns, local, index: counts[key] });
+    siblingCounts.push({});
+
+    // The document node ("/") has no steps: use the root element.
+    if (steps.length > 0 && !matchPath(path, steps)) return;
+
+    if (attributeStep) {
+      // Namespaces are only resolved once the start tag is complete.
+      const { namespace, local } = attributeStep.name;
+      const attr = Object.values(tag.attributes)
+        .find(a => a.uri === namespace && a.local === local);
+      found = attr && attributes[attr.name];
+    } else {
+      const start = xml.lastIndexOf("<", parser.position - 1) + 1;
+      found = [start, start + tag.name.length];
+    }
+  });
+
+  parser.on("closetag", () => {
+    path.pop();
+    siblingCounts.pop();
+  });
+
+  parser.on("error", (err) => {
+    if (!found) throw err;
+  });
+
+  parser.write(xml).close();
+  return found;
 }
