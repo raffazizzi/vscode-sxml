@@ -2,7 +2,7 @@ import * as assert from "assert";
 import * as path from "path";
 import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { CancellationTokenSource, CompletionTriggerKind, Uri, workspace } from "vscode";
+import { CancellationTokenSource, CompletionTriggerKind, SnippetString, Uri, workspace } from "vscode";
 import { XMLDocumentManager } from "../core/XMLDocumentManager";
 import { SalveCompletionProvider, truncate } from "../services/suggest";
 
@@ -85,6 +85,16 @@ suite("getElementTagsAt", () => {
     }
   });
 
+  test("keeps characters that are special in snippets", async () => {
+    const rng = Uri.file(path.join(__dirname, "../../src/test/fixtures/suggestions.rng"));
+    const content = `<?xml-model href="${rng}" schematypens="http://relaxng.org/ns/structure/1.0"?><r>x</r>`;
+    const doc = await workspace.openTextDocument({ language: "xml", content });
+    const manager = new XMLDocumentManager();
+    await manager.updateDocument(doc);
+    const provider = new SalveCompletionProvider(async () => manager);
+    assert.deepStrictEqual(await provider.getElementTagsAt(doc, doc.positionAt(content.indexOf("x</r>"))), ['child xmlns="urn:a$1b"']);
+  });
+
   test("redeclares an outer default namespace that is shadowed", async () => {
     assert.deepStrictEqual(
       await tagsAt('<root xmlns="urn:main"><math xmlns="urn:math">|x</math></root>'),
@@ -128,18 +138,18 @@ suite("provideCompletionItems", () => {
         triggerCharacter: marked[marked.indexOf("|") - 1],
       },
     );
-    return items.map((i) => String(i.insertText ?? i.label)).sort();
+    return items.map((i) => i.insertText instanceof SnippetString ? i.insertText.value : i.insertText ?? i.label).sort();
   }
 
   test("suggests every root element the schema allows, with its namespace", async () => {
     assert.deepStrictEqual(await suggestAt("<|"), [
-      'a xmlns="urn:main"></a>',
-      'b xmlns="urn:main"></b>',
+      'a xmlns="urn:main">$0</a>',
+      'b xmlns="urn:main">$0</b>',
     ]);
   });
 
   test("doesn't suggest a prefixed attribute that is already there", async () => {
-    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" xml:id="i" |></a>'), ['n=""', 'rend=""', 'xml:space=""']);
+    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" xml:id="i" |></a>'), ['n="$0"', 'rend="$0"', 'xml:space="$0"']);
   });
 
   test("suggests the values of a prefixed attribute", async () => {
@@ -157,7 +167,7 @@ suite("provideCompletionItems", () => {
   });
 
   test("suggests an element once in mixed content", async () => {
-    assert.deepStrictEqual(await suggestAt('<b xmlns="urn:main"><|</b>'), ["c></c>"]);
+    assert.deepStrictEqual(await suggestAt('<b xmlns="urn:main"><|</b>'), ["c>$0</c>"]);
   });
 
   test("suggests nothing after the root element", async () => {
@@ -165,8 +175,8 @@ suite("provideCompletionItems", () => {
   });
 
   test("suggests attributes in a start tag, but not in an attribute value", async () => {
-    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" |></a>'), ['n=""', 'rend=""', 'xml:id=""', 'xml:space=""']);
-    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" n="x > y" |></a>'), ['rend=""', 'xml:id=""', 'xml:space=""']);
+    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" |></a>'), ['n="$0"', 'rend="$0"', 'xml:id="$0"', 'xml:space="$0"']);
+    assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" n="x > y" |></a>'), ['rend="$0"', 'xml:id="$0"', 'xml:space="$0"']);
     assert.deepStrictEqual(await suggestAt('<a xmlns="urn:main" rend="bold |"></a>'), []);
     assert.deepStrictEqual(await suggestAt(`<a xmlns="urn:main" rend='bold |'></a>`), []);
   });

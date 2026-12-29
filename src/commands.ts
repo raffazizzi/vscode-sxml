@@ -4,29 +4,6 @@ import { Formatter, FormatterError } from "tei-xml-fmt";
 import { parseElements, findEnclosing, splitTags } from "./utils/elements";
 import type { Position, TextDocument, TextEditor } from "vscode";
 
-export const suggestAttValue = commands.registerTextEditorCommand(
-  "sxml.suggestAttValue",
-  (textEditor) => {
-    const selection = textEditor?.selection;
-    if (selection) {
-      const nextCursor = selection.active.translate(0, -1);
-      textEditor.selections = [new Selection(nextCursor, nextCursor)];
-      commands.executeCommand("editor.action.triggerSuggest");
-    }
-  },
-);
-
-export const translateCursor = commands.registerTextEditorCommand(
-  "sxml.translateCursor",
-  (textEditor, edit, lineDelta: number, characterDelta: number) => {
-    const selection = textEditor?.selection;
-    if (selection) {
-      const nextCursor = selection.active.translate(lineDelta, characterDelta);
-      textEditor.selections = [new Selection(nextCursor, nextCursor)];
-    }
-  },
-);
-
 type ElementTagProvider = (
   document: TextDocument,
   position: Position,

@@ -1,6 +1,4 @@
 import {
-  suggestAttValue,
-  translateCursor,
   wrapWithEl,
   deleteTag,
   splitElement,
@@ -303,8 +301,6 @@ export function activate(context: ExtensionContext) {
     rename,
     selectionRegister,
     validateCommand,
-    suggestAttValue,
-    translateCursor,
     wrapWithEl,
     deleteTag,
     splitElement,

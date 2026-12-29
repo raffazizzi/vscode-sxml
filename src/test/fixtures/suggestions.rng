@@ -1,0 +1,4 @@
+<element name="r" xmlns="http://relaxng.org/ns/structure/1.0">
+  <optional><attribute name="kind"><value>one</value></attribute></optional>
+  <optional><element name="child" ns="urn:a$1b"><text/></element></optional>
+</element>

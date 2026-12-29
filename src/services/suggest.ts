@@ -1,5 +1,5 @@
 import { CompletionRequest } from "../constants";
-import { CompletionItem, Range } from "vscode";
+import { CompletionItem, Range, SnippetString } from "vscode";
 
 import type { XMLDocumentManager } from "../core/XMLDocumentManager";
 import type { NSDef } from "../types";
@@ -15,6 +15,12 @@ import type {
 
 export function truncate(str: string, n: number){
   return (str.length > n) ? str.substring(0, n-1) + "…" : str;
+}
+
+/** Inserts the text with the cursor between its two parts. */
+function around(before: string, after: string): SnippetString {
+  // appendText escapes what is special in snippets, such as a "$" in a namespace.
+  return new SnippetString().appendText(before).appendTabstop(0).appendText(after);
 }
 
 /**
@@ -125,8 +131,8 @@ export class SalveCompletionProvider implements CompletionItemProvider {
       CompletionRequest.TAG,
       true,
     );
-    // insertText is `name xmlns="...">...`
-    const tags = items.map((i) => String(i.insertText).split(">")[0]!);
+    // The snippet is `name xmlns="...">...`, with special characters escaped.
+    const tags = items.map((i) => (i.insertText as SnippetString).value.split(">")[0]!.replace(/\\([$}\\])/g, "$1"));
     return Array.from(new Set(tags));
   }
 
@@ -217,14 +223,9 @@ export class SalveCompletionProvider implements CompletionItemProvider {
           }
         }
         const ci = new CompletionItem(`${prefix}${tag.name}${diffNs}`, 24);
-        ci.insertText = `${prefix}${tag.name}${xmlns}></${prefix}${tag.name}>`;
+        ci.insertText = around(`${prefix}${tag.name}${xmlns}>`, `</${prefix}${tag.name}>`);
         ci.detail = truncate(tag.documentation, 20);
         ci.documentation = tag.documentation;
-        ci.command = {
-          arguments: [0, -(`${prefix}${tag.name}`.length + 3)],
-          command: "sxml.translateCursor",
-          title: "Place cursor between tags",
-        };
         items.push(ci);
       });
     };
@@ -271,11 +272,11 @@ export class SalveCompletionProvider implements CompletionItemProvider {
               24,
             );
             ci.filterText = `${prefix}${att.name}`;
-            ci.insertText = `${xmlns}${prefix}${att.name}=""`;
+            ci.insertText = around(`${xmlns}${prefix}${att.name}="`, '"');
             ci.detail = truncate(att.documentation, 20);
             ci.documentation = att.documentation;
             ci.command = {
-              command: "sxml.suggestAttValue",
+              command: "editor.action.triggerSuggest",
               title: "Suggest Attribute Value",
             };
             items.push(ci);

@@ -225,6 +225,32 @@ suite("Scholarly XML Test Suite", async () => {
 		}
 	}).timeout(15000);
 
+	test("Accepting an element or attribute places the cursor inside it, and suggests the attribute's values", async () => {
+		const rng = vscode.Uri.file(path.join(__dirname, testFolderLocation, "suggestions.rng"));
+		// "|" marks the cursor. Each item after the first is the line after accepting a suggestion.
+		for (const [before, typed, ...after] of [
+			["<r>|</r>", "<", '<r><child xmlns="urn:a$1b">|</child></r>'],
+			["<r|></r>", " ", '<r kind="|"></r>', '<r kind="one|"></r>'],
+		]) {
+			const editor = await show(`<?xml-model href="${rng}" schematypens="http://relaxng.org/ns/structure/1.0"?>\n${before.replace("|", "")}`);
+			const start = new vscode.Position(1, before.indexOf("|"));
+			editor.selection = new vscode.Selection(start, start);
+			const line = () => editor.document.lineAt(1).text;
+			const marked = () => line().slice(0, editor.selection.active.character) + "|" + line().slice(editor.selection.active.character);
+			await vscode.commands.executeCommand("type", { text: typed });
+			for (const expected of after) {
+				const previous = line();
+				// Does nothing until the suggestions are shown.
+				for (let i = 0; i < 40 && line() === previous; i++) {
+					await sleep(100);
+					await vscode.commands.executeCommand("acceptSelectedSuggestion");
+				}
+				await waitFor(() => marked() === expected, 2000).catch(() => undefined);
+				assert.strictEqual(marked(), expected);
+			}
+		}
+	}).timeout(20000);
+
 	test("Errors are removed when the file is closed", async () => {
 		const uri = vscode.Uri.file(path.join(__dirname, testFolderLocation, "rng_invalid.xml"));
 		// openTextDocument would keep the document open for a while after its editor is closed.
