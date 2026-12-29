@@ -56,9 +56,3 @@ export type ValidationResult = {
   errorCount: number,
   diagnostics: Diagnostic[]
 }
-
-export type NSDef = {
-  prefix: string;
-  value: string;
-  generated: boolean;
-};

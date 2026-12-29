@@ -2,7 +2,6 @@ import { CompletionRequest } from "../constants";
 import { CompletionItem, Range, SnippetString } from "vscode";
 
 import type { XMLDocumentManager } from "../core/XMLDocumentManager";
-import type { NSDef } from "../types";
 import type { EnterStartTagEvent } from "salve-annos";
 import type { SaxesTag, SaxesAttributeNS, SaxesAttributePlain } from "@salve-iterum/saxes";
 import type {
@@ -187,6 +186,14 @@ export class SalveCompletionProvider implements CompletionItemProvider {
     const items: CompletionItem[] = [];
     const elementStack: SaxesTag[] = [];
 
+    // Namespaces by the prefix usable for them in node; inner declarations win.
+    const namespacesIn = (node?: SaxesTag): Record<string, string> =>
+      Object.assign({}, ...elementStack.map((e) => e.ns), node?.ns);
+
+    // A prefix for a namespace. "" is the default namespace, not a prefix.
+    const findPrefix = (inScope: Record<string, string>, uri: string) =>
+      Object.keys(inScope).find((p) => p && inScope[p] === uri);
+
     // node is the parent element, or undefined at the root.
     const showElementSuggestion = (node?: SaxesTag) => {
       // possible() repeats an element when several places in the content model allow it. That is
@@ -198,12 +205,7 @@ export class SalveCompletionProvider implements CompletionItemProvider {
         const key = `{${tag.ns}}${tag.name}`;
         if (!tags.has(key)) tags.set(key, tag);
       }
-      // Namespace prefixes usable at the cursor; inner declarations win.
-      const inScope: Record<string, string> = Object.assign(
-        {},
-        ...elementStack.map((e) => e.ns),
-        node?.ns,
-      );
+      const inScope = namespacesIn(node);
       tags.forEach((tag) => {
         const uri = tag.ns ?? "";
         let prefix = "";
@@ -215,9 +217,7 @@ export class SalveCompletionProvider implements CompletionItemProvider {
         } else {
           diffNs = node && uri ? ` ${uri}` : "";
           if ((inScope[""] ?? "") !== uri) {
-            const declared = Object.keys(inScope).find(
-              (p) => p && inScope[p] === uri,
-            );
+            const declared = findPrefix(inScope, uri);
             if (declared) prefix = `${declared}:`;
             else xmlns = ` xmlns="${uri}"`;
           }
@@ -230,9 +230,10 @@ export class SalveCompletionProvider implements CompletionItemProvider {
       });
     };
 
-    const showAttSuggestion = (
-      existing: SaxesAttributeNS[],
-    ) => {
+    const showAttSuggestion = (node: SaxesTag) => {
+      const existing = Object.values(node.attributes) as SaxesAttributeNS[];
+      const inScope = namespacesIn(node);
+      const generated = new Set<string>(); // prefixes that have to be declared
       const possibilities = walker.possible().entries();
       for (const entry of possibilities) {
         if (entry[0].name === "attributeName") {
@@ -243,28 +244,21 @@ export class SalveCompletionProvider implements CompletionItemProvider {
             let prefix = "";
             let newNs = "";
             let xmlns = "";
-            if (att.ns) {
-              const ns = nsDefinitions.filter((ns) => ns.value === att.ns)[0];
-              if (ns) {
-                if (ns.generated) {
-                  xmlns = `xmlns:${ns.prefix}="${att.ns}" `;
-                  prefix = `${ns.prefix}:`;
-                  newNs = ` ${att.ns}`;
-                } else {
-                  prefix = `${ns.prefix}:`;
-                }
-              } else if (att.ns === "http://www.w3.org/XML/1998/namespace") {
-                prefix = `xml:`;
-              } else {
-                nsDefinitions.push({
-                  prefix: `ns${nsCount}`,
-                  value: att.ns,
-                  generated: true,
-                });
-                xmlns = `xmlns:ns${nsCount}="${att.ns}" `;
-                prefix = `ns${nsCount}:`;
+            if (att.ns === "http://www.w3.org/XML/1998/namespace") {
+              prefix = "xml:";
+            } else if (att.ns) {
+              let name = findPrefix(inScope, att.ns);
+              if (!name) {
+                let n = 1;
+                while (`ns${n}` in inScope) n++;
+                name = `ns${n}`;
+                inScope[name] = att.ns;
+                generated.add(name);
+              }
+              prefix = `${name}:`;
+              if (generated.has(name)) {
+                xmlns = `xmlns:${name}="${att.ns}" `;
                 newNs = ` ${att.ns}`;
-                nsCount++;
               }
             }
             const ci = new CompletionItem(
@@ -305,11 +299,6 @@ export class SalveCompletionProvider implements CompletionItemProvider {
     let attPos = 0;
     const attStack: (SaxesAttributeNS | SaxesAttributePlain)[] = [];
     let tagFound = false;
-
-    // Keep track of namespaces
-    // TODO: this should probably be done just once, not at every suggestion.
-    const nsDefinitions: NSDef[] = [];
-    let nsCount = 1;
 
     try {
       /*
@@ -353,28 +342,6 @@ export class SalveCompletionProvider implements CompletionItemProvider {
       });
 
       parser.on("opentag", (node: SaxesTag) => {
-        // store namespaces
-        const names = Object.keys(node.attributes);
-        names.sort();
-        for (const name of names) {
-          const attr = node.attributes[name] as SaxesAttributeNS;
-          if (name === "xmlns") {
-            // xmlns="..."
-            nsDefinitions.push({
-              prefix: "",
-              value: attr.value,
-              generated: false,
-            });
-          } else if (attr.prefix === "xmlns") {
-            // xmlns:...=...
-            nsDefinitions.push({
-              prefix: attr.local,
-              value: attr.value,
-              generated: false,
-            });
-          }
-        }
-
         fireEvent("enterStartTag", [node.uri, node.local]);
         let left = false;
         if (
@@ -385,7 +352,7 @@ export class SalveCompletionProvider implements CompletionItemProvider {
         ) {
           switch (request) {
             case CompletionRequest.ATT:
-              showAttSuggestion(Object.values(node.attributes) as SaxesAttributeNS[]);
+              showAttSuggestion(node);
               break;
             case CompletionRequest.VAL:
               // fire last attribute before cursor

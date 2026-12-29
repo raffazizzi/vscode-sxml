@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `xml:id` values are now suggested for every reference in a list, such as `corresp="#a #b"`, and accepting one no longer adds a second `#`.
 - Values are now suggested for attributes with a prefix, such as `xml:space`.
 - Attributes with a prefix are no longer suggested when the element already has them.
+- Attributes in a namespace are now always suggested with a prefix that works at that point in the document.
 - An `<?xml-model?>` that is commented out is no longer used.
 - Schematron errors are now on the right line in documents with XIncludes.
 - Schematron errors on text, comments or processing instructions are now shown, on the element around them. Before, they hid all other Schematron errors.
