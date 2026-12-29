@@ -224,10 +224,9 @@ export function activate(context: ExtensionContext) {
     new AutoRenameProvider(),
   );
 
-  const selectionProvider = new ElementSelectionRangeProvider();
   const selectionRegister = languages.registerSelectionRangeProvider(
     selector,
-    selectionProvider,
+    new ElementSelectionRangeProvider(),
   );
 
   // DIAGNOSTICS
@@ -270,7 +269,6 @@ export function activate(context: ExtensionContext) {
 
   // Clear errors after closing file. Its status is cleared when the active editor changes.
   workspace.onDidCloseTextDocument((document) => {
-    selectionProvider.clear(document);
     const uri = document.uri.toString();
     // Schemas read as documents are closed too: only the ones we validate have a manager.
     if (documentManagers.delete(uri)) {

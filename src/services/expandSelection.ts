@@ -4,23 +4,15 @@ import { parseElements } from "../utils/elements";
 import type { ElementRange } from "../utils/elements";
 
 export default class ElementSelectionRangeProvider implements SelectionRangeProvider {
-  private cache = new Map<
-    string,
-    { version: number; elements: ElementRange[] }
-  >();
+  private cache = new WeakMap<TextDocument, { version: number; elements: ElementRange[] }>();
 
   // Parse once per document version, not once per keypress.
   private elementsFor(document: TextDocument): ElementRange[] {
-    const key = document.uri.toString();
-    const hit = this.cache.get(key);
+    const hit = this.cache.get(document);
     if (hit && hit.version === document.version) return hit.elements;
     const elements = parseElements(document.getText());
-    this.cache.set(key, { version: document.version, elements });
+    this.cache.set(document, { version: document.version, elements });
     return elements;
-  }
-
-  clear(document: TextDocument) {
-    this.cache.delete(document.uri.toString());
   }
 
   provideSelectionRanges(
