@@ -30,10 +30,10 @@ async function getWebWorkerUrl(): Promise<string> {
 }
 
 // Runs Schematron in a worker: worker_threads on desktop, a Web Worker in the browser.
-async function runSchematron(job: SchematronJob, signal: AbortSignal): Promise<SchematronResult> {
+async function runWorker(job: SchematronJob, signal?: AbortSignal): Promise<SchematronResult> {
   const isNode = typeof process !== "undefined" && Boolean(process.versions?.node);
   const url = isNode ? "" : await getWebWorkerUrl();
-  if (signal.aborted) return {};
+  if (signal?.aborted) return {};
 
   return new Promise((resolve, reject) => {
     let worker: { terminate: () => unknown };
@@ -61,11 +61,35 @@ async function runSchematron(job: SchematronJob, signal: AbortSignal): Promise<S
       worker = webWorker;
     }
 
-    signal.addEventListener("abort", () => {
+    signal?.addEventListener("abort", () => {
       worker.terminate();
       resolve({});
     });
   });
+}
+
+// Compiling a schema like TEI's takes seconds, much longer than checking a document with it, so the compiled schemas
+// used last are kept. Compiling goes on when a validation is aborted, so that typing doesn't start it over.
+const MAX_COMPILED = 5;
+const compiledSchemas = new Map<string, Promise<SchematronResult>>();
+
+function compileSchematron(schematronSource: string, embedded: boolean): Promise<SchematronResult> {
+  const key = `${embedded} ${schematronSource}`;
+  const compiling = compiledSchemas.get(key) ?? runWorker({ schematronSource, embedded });
+  compiledSchemas.delete(key); // Moves it to the end, as the last one used.
+  compiledSchemas.set(key, compiling);
+  if (compiledSchemas.size > MAX_COMPILED) compiledSchemas.delete(compiledSchemas.keys().next().value!);
+
+  // Failures are not kept, so that the next validation tries again, and neither are schemas
+  // that include XSLT files, because changes to those files would not be noticed.
+  const forget = () => {
+    if (compiledSchemas.get(key) === compiling) compiledSchemas.delete(key);
+  };
+  const includesFiles = /<xsl\w*:(include|import)\s/.test(schematronSource);
+  compiling.then(({ compiled }) => {
+    if (!compiled || includesFiles) forget();
+  }, forget);
+  return compiling;
 }
 
 export async function validateWithSchematron(manager: XMLDocumentManager, signal: AbortSignal): Promise<Omit<ValidationResult, "errorType"> | void> {
@@ -79,11 +103,8 @@ export async function validateWithSchematron(manager: XMLDocumentManager, signal
 
   let result: SchematronResult;
   try {
-    result = await runSchematron({
-      xmlSource,
-      schematronSource: sch.rawText,
-      embedded: sch.embedded ?? false
-    }, signal);
+    result = await compileSchematron(sch.rawText, sch.embedded ?? false);
+    if (result.compiled) result = await runWorker({ xmlSource, compiled: result.compiled }, signal);
   } catch (err) {
     // The worker could not be loaded or crashed. The next validation tries again.
     result = { error: String(err) };

@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Schematron validation is much faster after the first time a schema is used: with TEI, a second or less instead of several.
+- Schematron no longer runs on documents that are not well-formed.
 - ODD files (`.odd`) now open as XML and are checked by default.
 - The wrap shortcut is only active in the languages that Scholarly XML checks.
 - Formatting now also works in languages added to `sxml.languagesToCheck`, like the new editing features.

@@ -106,6 +106,14 @@ suite("Scholarly XML Test Suite", async () => {
 		assert.strictEqual(status[status.length - 1], "$(warning) XML is well formed. Schematron could not run");
 	})).timeout(15000);
 
+	test("Schematron doesn't run when the document is not well-formed", () => recordMessages(async (status) => {
+		const sch = vscode.Uri.file(path.join(__dirname, testFolderLocation, "schtest.sch"));
+		await show(`<?xml-model href="${sch}" schematypens="http://purl.oclc.org/dsdl/schematron"?>\n<root><a></root>`);
+		await vscode.commands.executeCommand("sxml.validate");
+		await waitFor(() => status.some(m => m.includes("not well formed")));
+		assert.strictEqual(status[status.length - 1], "$(error) XML is not well formed");
+	})).timeout(15000);
+
 	test("Status bar doesn't say valid when there is no schema, or it could not be loaded", () => recordMessages(async (status, popups) => {
 		await show("<root/>");
 		await vscode.commands.executeCommand("sxml.validate");

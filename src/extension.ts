@@ -79,9 +79,9 @@ async function validate(document: TextDocument) {
 
     // perform validation
     const validationResult = await validateDocument(manager, controller.signal);
-    const hasSch = workspace.getConfiguration("sxml").get("schematronSupport")
-      ? Boolean(manager.getSchematron().uri)
-      : false;
+    // Schematron can't check a document that is not well-formed.
+    const hasSch = validationResult?.errorType !== ERR_WELLFORM
+      && Boolean(workspace.getConfiguration("sxml").get("schematronSupport") && manager.getSchematron().uri);
 
     // If the signal was not aborted, update the UI.
     if (!controller.signal.aborted) {
@@ -148,7 +148,7 @@ async function validate(document: TextDocument) {
           setStatus(`${newMsg} Found ${totalErrors} errors.`);
         } else if (validationResult && !controller.signal.aborted) {
           // No result means that Schematron failed, so don't imply that it passed.
-          if (!schValidationResult && validationResult.errorType !== ERR_WELLFORM) {
+          if (!schValidationResult) {
             if (icon === "check") icon = "warning";
             tail = `${tail ? `${tail}. ` : ""}Schematron could not run`;
           } else if (validationResult.errorType === NO_ERR) {
