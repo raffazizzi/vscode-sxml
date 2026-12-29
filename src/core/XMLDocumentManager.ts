@@ -3,11 +3,25 @@ import { resolveXIncludes } from "../services/xinclude";
 import { convertRNGToPattern, DefaultNameResolver } from "salve-annos";
 import { SaxesParser } from "@salve-iterum/saxes";
 import { isRemote, readText } from "../utils/resources";
-import { Range, window } from "vscode";
+import { Range, Uri, window } from "vscode";
 
 import type { SourceSegment, StoredGrammar, StoredSchematron } from "../types";
 import type { Grammar } from "salve-annos";
-import type { TextDocument, Uri } from "vscode";
+import type { TextDocument } from "vscode";
+
+function loadFailure(url: string): string {
+  let path = new URL(url).pathname;
+  let shown = url;
+  try {
+    const uri = Uri.parse(url);
+    path = uri.path;
+    shown = uri.toString(true); // Doesn't encode, so that it is easier to read.
+  } catch {
+    // VS Code refuses some URLs, such as file:////x. They are shown as they are.
+  }
+  // The file name comes first because VS Code cuts long messages to one line.
+  return `Could not load RELAX NG schema ${path.split("/").pop()} (${shown})`;
+}
 
 export class XMLDocumentManager {
   private document?: TextDocument;
@@ -88,13 +102,12 @@ export class XMLDocumentManager {
       this.storedGrammar = { uri, grammar: pattern, rawText: schemaText, sources };
     } catch (err) {
       console.log(err);
-      // It is tried again at each validation, but one message is enough.
-      if (!(this.storedGrammar.uri === uri && this.schemaFailed)) {
-        window.showInformationMessage(
-          unreadable ? `Could not load RELAX NG schema: ${unreadable}` : "Could not parse RELAX NG schema."
-        );
+      const failure = unreadable ? loadFailure(unreadable) : "Could not parse RELAX NG schema.";
+      // It is tried again at each validation, but one message is enough until the reason changes.
+      if (this.storedGrammar.uri !== uri || this.storedGrammar.failure !== failure) {
+        window.showInformationMessage(failure);
       }
-      this.storedGrammar = { uri };
+      this.storedGrammar = { uri, failure };
     }
   }
 

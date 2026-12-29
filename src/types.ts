@@ -7,6 +7,7 @@ export interface StoredGrammar {
   grammar?: Grammar;
   rawText?: string;
   sources?: Map<string, string>; // text of each file it was compiled from, by URI
+  failure?: string; // the message shown when it could not be loaded or parsed
 }
 
 export interface StoredSchematron {

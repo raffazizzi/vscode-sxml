@@ -117,7 +117,7 @@ suite("Scholarly XML Test Suite", async () => {
 		await vscode.commands.executeCommand("sxml.validate");
 		await waitFor(() => status.some(m => m.includes("could not be loaded")));
 		assert.strictEqual(status[status.length - 1], "$(error) RELAX NG schema could not be loaded");
-		assert.deepStrictEqual(popups, ["Could not load RELAX NG schema: file:///does-not-exist.rng"]);
+		assert.deepStrictEqual(popups, ["Could not load RELAX NG schema does-not-exist.rng (file:///does-not-exist.rng)"]);
 
 		status.length = popups.length = 0;
 		const notASchema = vscode.Uri.file(path.join(__dirname, testFolderLocation, "xi2.xml"));

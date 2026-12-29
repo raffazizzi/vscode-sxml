@@ -2,7 +2,7 @@ import * as assert from "assert";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { Uri, WorkspaceEdit, Range, workspace } from "vscode";
+import { Uri, WorkspaceEdit, Range, window, workspace } from "vscode";
 import { ERR_VALID, RELAXNG_NS, SCHEMATRON_NS } from "../constants";
 import { XMLDocumentManager } from "../core/XMLDocumentManager";
 import { validateDocument } from "../services/validate";
@@ -58,6 +58,50 @@ suite("XMLDocumentManager", () => {
     assert.strictEqual(await errors(), 0);
     await replaceAll(mainUri, main('<attribute name="required"/>'));
     assert.notStrictEqual(await errors(), 0, "change to the schema itself");
+  });
+
+  test("says why a schema fails once, and again when the reason changes", async () => {
+    const mainUri = write("main.rng", `<grammar xmlns="${RELAXNG_NS}"><include href="pärt.rng"/></grammar>`);
+    const document = await workspace.openTextDocument({
+      language: "xml",
+      content: `<?xml-model href="${mainUri}" schematypens="${RELAXNG_NS}"?><root/>`,
+    });
+    const manager = new XMLDocumentManager();
+    const popups: string[] = [];
+    const { showInformationMessage } = window;
+    (window as any).showInformationMessage = async (msg: string) => { popups.push(msg); };
+    try {
+      await manager.updateDocument(document);
+      await manager.updateDocument(document);
+      const missing = `Could not load RELAX NG schema pärt.rng (${Uri.parse(mainUri).toString(true).replace("main.rng", "pärt.rng")})`;
+      assert.deepStrictEqual(popups, [missing]);
+
+      write("pärt.rng", "<not-a-schema/>");
+      await manager.updateDocument(document);
+      await manager.updateDocument(document);
+      assert.deepStrictEqual(popups, [missing, "Could not parse RELAX NG schema."]);
+    } finally {
+      Object.assign(window, { showInformationMessage });
+    }
+  });
+
+  test("names an included schema whose URL VS Code refuses", async () => {
+    // Uri.parse throws on four slashes, and salve passes the href on as it is.
+    const mainUri = write("main.rng", `<grammar xmlns="${RELAXNG_NS}"><include href="file:////server/share/part.rng"/></grammar>`);
+    const document = await workspace.openTextDocument({
+      language: "xml",
+      content: `<?xml-model href="${mainUri}" schematypens="${RELAXNG_NS}"?><root/>`,
+    });
+    const popups: string[] = [];
+    const { showInformationMessage } = window;
+    (window as any).showInformationMessage = async (msg: string) => { popups.push(msg); };
+    try {
+      await new XMLDocumentManager().updateDocument(document);
+    } finally {
+      Object.assign(window, { showInformationMessage });
+    }
+    assert.strictEqual(popups.length, 1);
+    assert.match(popups[0], /^Could not load RELAX NG schema.*part\.rng/);
   });
 
   suite("XIncludes", () => {
