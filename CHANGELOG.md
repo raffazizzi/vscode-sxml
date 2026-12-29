@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Attributes with a prefix are no longer suggested when the element already has them.
 - An `<?xml-model?>` that is commented out is no longer used.
 - Schematron errors are now on the right line in documents with XIncludes.
+- Schematron errors on text, comments or processing instructions are now shown, on the element around them. Before, they hid all other Schematron errors.
 - Errors after an `<xi:include>` with an `<xi:fallback>` are now on the right line, and such includes also work inside included files.
 - Documents with an incomplete element around an XInclude are no longer reported as not well-formed.
 - An XInclude that can't be resolved is now counted as an error, instead of leaving the document valid, and is reported on the right line.

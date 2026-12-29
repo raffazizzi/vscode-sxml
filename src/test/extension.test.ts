@@ -175,6 +175,16 @@ suite("Scholarly XML Test Suite", async () => {
 		}
 	}).timeout(20000);
 
+	test("Schematron errors on text, comments and instructions are on the element around them", async () => {
+		const sch = vscode.Uri.file(path.join(__dirname, testFolderLocation, "node-types.sch"));
+		const { document } = await show(`<?xml-model href="${sch}" schematypens="http://purl.oclc.org/dsdl/schematron"?>
+<root><a>x</a><b><!-- x --></b><c><?pi x?></c><d n="1"/></root>`);
+		await vscode.commands.executeCommand("sxml.validate");
+		await waitFor(() => vscode.languages.getDiagnostics(document.uri).length > 0);
+		const errors = vscode.languages.getDiagnostics(document.uri).map(d => `${d.message}: ${document.getText(d.range)}`);
+		assert.deepStrictEqual(errors.sort(), ['attribute: n="1"', "comment: b", "instruction: c", "text: a"]);
+	}).timeout(20000);
+
 	test("ODD files open as XML", async () => {
 		const uri = vscode.Uri.file(path.join(__dirname, testFolderLocation, "test.odd"));
 		assert.strictEqual((await vscode.workspace.openTextDocument(uri)).languageId, "xml");

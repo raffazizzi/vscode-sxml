@@ -20,17 +20,17 @@ suite("parseXPath", () => {
     assert.strictEqual(steps.length, 2);
     assert.strictEqual(steps[1].name.local, "text");
   });
-  test("missing leading slash throws", () => {
-    assert.throws(() => parseXPath("Q{}root"), /Expected '\/'/);
+  test("anything else throws, saying where", () => {
+    for (const [xpath, position] of [["Q{}root", 0], ["/root", 0], ["/Q{http://example.com", 0], ["/Q{}root[1", 8], ["/Q{}root[1]/other", 11]]) {
+      assert.throws(() => parseXPath(String(xpath)), new RegExp(`Unexpected XPath at position ${position}:`), String(xpath));
+    }
   });
-  test("missing Q{ throws", () => {
-    assert.throws(() => parseXPath("/root"), /Expected 'Q{'/);
-  });
-  test("unterminated namespace throws", () => {
-    assert.throws(() => parseXPath("/Q{http://example.com"), /Unterminated namespace/);
-  });
-  test("unterminated index throws", () => {
-    assert.throws(() => parseXPath("/Q{}root[1"), /Unterminated index/);
+  test("text, comments and processing instructions → the element around them", () => {
+    const element = parseXPath("/Q{}root[1]/Q{}p[2]");
+    for (const node of ["text()[1]", "comment()[3]", 'processing-instruction("a/b")[1]']) {
+      assert.deepStrictEqual(parseXPath(`/Q{}root[1]/Q{}p[2]/${node}`), element, node);
+    }
+    assert.deepStrictEqual(parseXPath("/comment()[1]"), [], "outside the root element");
   });
   // SaxonJS reports a Schematron rule with context="/" as the bare string "/".
   test("document node '/' returns no steps", () => {

@@ -1,52 +1,22 @@
 import type { NodePath, XPathStep } from "../types";
 
+// One step, such as /Q{http://www.tei-c.org/ns/1.0}p[2] or /@Q{}n.
+const STEP = /\/(@?)Q\{([^}]*)\}([^\[\/@]+)(?:\[(\d+)\])?/gy;
+// Schematron rules can also be about these. They have no name, so their errors are placed on the element around them.
+const UNNAMED_NODE = /\/(?:text\(\)|comment\(\)|processing-instruction\(.*\))(?:\[\d+\])?$/;
+
+/** The steps of a path to an element or attribute. The document node ("/") has none. */
 export function parseXPath(xpath: string): XPathStep[] {
-  const steps: XPathStep[] = [];
-  // "/" on its own is the document node, e.g. from a Schematron rule with context="/". It has no steps.
-  if (xpath === "/") return steps;
-  let pos = 0;
-  while (pos < xpath.length) {
-    if (xpath[pos] !== '/') {
-      throw new Error(`Expected '/' at position ${pos}: ${xpath.slice(pos, pos + 20)}`);
-    }
-    pos++; // skip '/'
-    // Check for @
-    const isAttribute = xpath[pos] === '@';
-    if (isAttribute) pos++;
-    if (xpath.slice(pos, pos + 2) !== 'Q{') {
-      throw new Error(`Expected 'Q{' at position ${pos}: ${xpath.slice(pos, pos + 20)}`);
-    }
-    pos += 2;
-    const nsEnd = xpath.indexOf('}', pos);
-    if (nsEnd === -1) {
-      throw new Error(`Unterminated namespace at position ${pos}`);
-    }
-    const namespace = xpath.slice(pos, nsEnd);
-    pos = nsEnd + 1;
-    // Read local name
-    const nameMatch = xpath.slice(pos).match(/^([^\[/@]+)/);
-    if (!nameMatch) {
-      throw new Error(`Missing local name at position ${pos}`);
-    }
-    const local = nameMatch[1];
-    pos += local.length;
-    // Optional index (for elements)
-    let index: number | undefined = undefined;
-    if (xpath[pos] === '[') {
-      const idxEnd = xpath.indexOf(']', pos);
-      if (idxEnd === -1) {
-        throw new Error(`Unterminated index at position ${pos}`);
-      }
-      index = parseInt(xpath.slice(pos + 1, idxEnd), 10);
-      pos = idxEnd + 1;
-    }
-    steps.push({
-      name: { namespace, local },
-      isAttribute,
-      index: isAttribute ? undefined : index ?? 1,
-    });
-  }
-  return steps;
+  if (xpath === "/") return [];
+  const path = xpath.replace(UNNAMED_NODE, "");
+  const matches = [...path.matchAll(STEP)];
+  const parsed = matches.reduce((length, [step]) => length + step.length, 0);
+  if (parsed < path.length) throw new Error(`Unexpected XPath at position ${parsed}: ${xpath}`);
+  return matches.map(([, at, namespace, local, index]) => ({
+    name: { namespace, local },
+    isAttribute: at === "@",
+    index: at ? undefined : Number(index ?? 1),
+  }));
 }
 
 export function matchPath(path: NodePath[], steps: XPathStep[]): boolean {
