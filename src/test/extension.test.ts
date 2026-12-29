@@ -251,6 +251,21 @@ suite("Scholarly XML Test Suite", async () => {
 		}
 	}).timeout(20000);
 
+	test("Wrapping a selection offers the elements the schema allows", async () => {
+		const rng = vscode.Uri.file(path.join(__dirname, testFolderLocation, "suggestions.rng"));
+		const editor = await show(`<?xml-model href="${rng}" schematypens="http://relaxng.org/ns/structure/1.0"?>\n<r>x</r>`);
+		editor.selection = new vscode.Selection(1, 3, 1, 4);
+		const line = () => editor.document.lineAt(1).text;
+		const wrapped = vscode.commands.executeCommand("sxml.wrapWithEl");
+		// Does nothing until the list is shown.
+		for (let i = 0; i < 40 && line() === "<r>x</r>"; i++) {
+			await sleep(100);
+			await vscode.commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
+		}
+		assert.strictEqual(line(), '<r><child xmlns="urn:a$1b">x</child></r>');
+		await wrapped;
+	}).timeout(10000);
+
 	test("Errors are removed when the file is closed", async () => {
 		const uri = vscode.Uri.file(path.join(__dirname, testFolderLocation, "rng_invalid.xml"));
 		// openTextDocument would keep the document open for a while after its editor is closed.

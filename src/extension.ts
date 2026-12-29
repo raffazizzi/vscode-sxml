@@ -1,8 +1,7 @@
 import {
-  wrapWithEl,
+  registerWrapWithEl,
   deleteTag,
   splitElement,
-  setElementTagProvider,
 } from "./commands";
 import {
   ERR_SCHEMA,
@@ -237,9 +236,6 @@ export function activate(context: ExtensionContext) {
 
   // COMPLETIONS PROVIDER
   const completionProvider = new SalveCompletionProvider(getManager);
-  setElementTagProvider((document, position) =>
-    completionProvider.getElementTagsAt(document, position),
-  );
   languages.registerCompletionItemProvider(
     supportedLangs,
     completionProvider,
@@ -301,7 +297,7 @@ export function activate(context: ExtensionContext) {
     rename,
     selectionRegister,
     validateCommand,
-    wrapWithEl,
+    registerWrapWithEl(completionProvider),
     deleteTag,
     splitElement,
   );

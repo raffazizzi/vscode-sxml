@@ -1,30 +1,20 @@
 import { XMLname } from "./constants";
 import { commands, Range, Selection, window } from "vscode";
 import { parseElements, findEnclosing, splitTags } from "./utils/elements";
-import type { Position, TextDocument, TextEditor } from "vscode";
-
-type ElementTagProvider = (
-  document: TextDocument,
-  position: Position,
-) => Promise<string[]>;
-
-let elementTagProvider: ElementTagProvider | undefined;
-
-export function setElementTagProvider(provider: ElementTagProvider) {
-  elementTagProvider = provider;
-}
+import type { TextEditor } from "vscode";
+import type SalveCompletionProvider from "./services/suggest";
 
 async function askForElementTag(
   textEditor: TextEditor,
+  suggestions: SalveCompletionProvider,
 ): Promise<string | undefined> {
   const OTHER = "Other...";
   let names: string[] = [];
   try {
-    names =
-      (await elementTagProvider?.(
-        textEditor.document,
-        textEditor.selection.start,
-      )) ?? [];
+    names = await suggestions.getElementTagsAt(
+      textEditor.document,
+      textEditor.selection.start,
+    );
   } catch {
     names = [];
   }
@@ -49,12 +39,12 @@ async function askForElementTag(
   });
 }
 
-export const wrapWithEl = commands.registerTextEditorCommand(
+export const registerWrapWithEl = (suggestions: SalveCompletionProvider) => commands.registerTextEditorCommand(
   "sxml.wrapWithEl",
   async (textEditor) => {
     const selection = textEditor?.selection;
     if (!selection) return;
-    const t = await askForElementTag(textEditor);
+    const t = await askForElementTag(textEditor, suggestions);
     if (t) {
       // t may carry an xmlns declaration, which belongs in the start tag only.
       const name = t.split(" ")[0];
