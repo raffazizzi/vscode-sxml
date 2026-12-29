@@ -20,7 +20,8 @@ function loadFailure(url: string): string {
     // VS Code refuses some URLs, such as file:////x. They are shown as they are.
   }
   // The file name comes first because VS Code cuts long messages to one line.
-  return `Could not load RELAX NG schema ${path.split("/").pop()} (${shown})`;
+  // Brackets are encoded because VS Code makes links of [text](command:...), and the URL may come from anyone.
+  return `Could not load RELAX NG schema ${path.split("/").pop()} (${shown})`.replace(/[[\]]/g, encodeURIComponent);
 }
 
 export class XMLDocumentManager {

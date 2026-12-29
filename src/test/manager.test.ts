@@ -85,6 +85,27 @@ suite("XMLDocumentManager", () => {
     }
   });
 
+  test("a schema link can't put a command link in the message about it", async () => {
+    // VS Code makes links of [text](command:...) in messages, and runs the command when they are clicked.
+    const link = /\[[^\]]+\]\((?:https?:\/\/|command:|file:)[^)\s]+/i;
+    const popups: string[] = [];
+    const { showInformationMessage } = window;
+    (window as any).showInformationMessage = async (msg: string) => { popups.push(msg); };
+    try {
+      for (const name of ["%5BShow%20details%5D", "[Show%20details]"]) {
+        const document = await workspace.openTextDocument({
+          language: "xml",
+          content: `<?xml-model href="${Uri.file(dir)}/${name}(command:workbench.action.closeWindow)" schematypens="${RELAXNG_NS}"?><root/>`,
+        });
+        await new XMLDocumentManager().updateDocument(document);
+      }
+    } finally {
+      Object.assign(window, { showInformationMessage });
+    }
+    assert.strictEqual(popups.length, 2);
+    assert.deepStrictEqual(popups.filter((msg) => link.test(msg)), []);
+  });
+
   test("names an included schema whose URL VS Code refuses", async () => {
     // Uri.parse throws on four slashes, and salve passes the href on as it is.
     const mainUri = write("main.rng", `<grammar xmlns="${RELAXNG_NS}"><include href="file:////server/share/part.rng"/></grammar>`);
