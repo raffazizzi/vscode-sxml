@@ -84,7 +84,7 @@ suite("Entity error locations", () => {
     }
 
     test(`${label}: maps an error after an include`, async () => {
-      const href = Uri.file(join(__dirname, "../../src/test/fixtures/entity-valid.xml")).toString();
+      const href = Uri.file(join(__dirname, "../../src/test/fixtures/test.xml")).toString();
       const text = `<root xmlns:xi="http://www.w3.org/2001/XInclude">\n  <xi:include href="${href}"/>\n  &<tag/>\n</root>`;
       const { result, document } = await validate(text, schema);
       const diagnostic = result.diagnostics.find(d => /entity/.test(d.message));
